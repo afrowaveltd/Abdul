@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:Faruq.ViewModels.Panels"
+        mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="700"
+        x:Class="Caduceus.App.Views.MainWindow"
+        x:DataType="vm:DualPanelViewModel"
+        Title="Abdul - Caduceus"
+        Width="1200" Height="700"
+        MinWidth="800" MinHeight="500">
+
+    <Design.DataContext>
+        <vm:DualPanelViewModel />
+    </Design.DataContext>
+
+    <Panel>
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,*" Row="0">
+                <Border Grid.Column="0" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="0,0,1,1">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{Binding LeftPanel.CurrentPath}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" />
+                <Border Grid.Column="2" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="1,0,0,1">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{Binding RightPanel.CurrentPath}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto,*" Row="1">
+                <Border Grid.Column="0" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="0,0,1,0">
+                    <ListBox ItemsSource="{Binding LeftPanel.Files}" />
+                </Border>
+                <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" />
+                <Border Grid.Column="2" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="1,0,0,0">
+                    <ListBox ItemsSource="{Binding RightPanel.Files}" />
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="2" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="0,1,0,0" MinHeight="60">
+                <TextBlock Text="Transfer panel" VerticalAlignment="Center" />
+            </Border>
+
+            <Border Grid.Row="3" Padding="4" Background="{DynamicResource SystemChromeMediumBrush}" MinHeight="24">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="F1 Help" />
+                    <TextBlock Text="F2 Rename" />
+                    <TextBlock Text="F3 View" />
+                    <TextBlock Text="F4 Edit" />
+                    <TextBlock Text="F5 Copy" />
+                    <TextBlock Text="F6 Move" />
+                    <TextBlock Text="F7 Dir" />
+                    <TextBlock Text="F8 Del" />
+                    <TextBlock Text="F9 Menu" />
+                    <TextBlock Text="F10 Quit" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Panel>
+</Window>

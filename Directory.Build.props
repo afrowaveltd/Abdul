@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Version>0.1.0-alpha</Version>
+    <Company>Afrowave</Company>
+    <Product>Abdul - Afrowave Binary Data Universal Link</Product>
+    <Copyright>Afrowave Community</Copyright>
+    <RepositoryUrl>https://github.com/afrowave/abdul</RepositoryUrl>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+</Project>

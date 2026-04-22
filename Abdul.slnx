@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Atlas/">
+    <Project Path="src/Atlas/Atlas.Config/Atlas.Config.csproj" />
+    <Project Path="src/Atlas/Atlas.Service/Atlas.Service.csproj" />
+  </Folder>
+  <Folder Name="/src/Babel/">
+    <Project Path="src/Babel/Babel.Admin/Babel.Admin.csproj" />
+    <Project Path="src/Babel/Babel.Hub/Babel.Hub.csproj" />
+  </Folder>
+  <Folder Name="/src/Caduceus/">
+    <Project Path="src/Caduceus/Caduceus.App/Caduceus.App.csproj" />
+  </Folder>
+  <Folder Name="/src/Dalu/">
+    <Project Path="src/Dalu/Dalu.App/Dalu.App.csproj" />
+  </Folder>
+  <Folder Name="/src/Emin/">
+    <Project Path="src/Emin/Emin.Service/Emin.Service.csproj" />
+  </Folder>
+  <Folder Name="/src/Faruq/">
+    <Project Path="src/Faruq/Faruq.Core/Faruq.Core.csproj" />
+    <Project Path="src/Faruq/Faruq.ViewModels/Faruq.ViewModels.csproj" />
+  </Folder>
+</Solution>

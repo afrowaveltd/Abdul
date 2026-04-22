@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+packages/
+.dotnet/
+appsettings.Development.json
+*.local
+temp/
+demand-cache/
+.DS_Store
+Thumbs.db
