@@ -1,10 +1,12 @@
 using Babel.Admin.Components;
+using Babel.Admin.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddSingleton<MonitorService>();
 
 var app = builder.Build();
 

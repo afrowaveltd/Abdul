@@ -45,10 +45,20 @@ public static class MainView
             _ => "[dim]\u25CB[/]"
         };
 
+        var statusText = connection.ConnectionStatus switch
+        {
+            ConnectionStatus.Connected => "Connected",
+            ConnectionStatus.Connecting => "Connecting",
+            ConnectionStatus.Reconnecting => "Reconnecting",
+            ConnectionStatus.Failed => "Failed",
+            _ => "Disconnected"
+        };
+
         var hubName = connection.HubUrl;
         var latency = connection.Latency.HasValue ? $" | {connection.Latency.Value.TotalMilliseconds:0}ms" : "";
+        var sessionId = connection.SessionId != Guid.Empty ? $" | Session: {connection.SessionId:N8}" : "";
 
-        return new Panel(new Markup($"{statusIcon} [bold]{hubName}[/]{latency}"))
+        return new Panel(new Markup($"{statusIcon} [bold]{statusText}[/] | [blue]{hubName}[/]{latency}{sessionId}"))
             .Border(BoxBorder.None);
     }
 }

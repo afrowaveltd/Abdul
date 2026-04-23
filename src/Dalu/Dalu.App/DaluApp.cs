@@ -1,38 +1,89 @@
 using Dalu.App.KeyBindings;
 using Dalu.App.Views;
+using Faruq.Core.Models;
 using Faruq.ViewModels.Connection;
+using Faruq.ViewModels.FileSystem;
 using Faruq.ViewModels.Panels;
 using Faruq.ViewModels.Transfer;
+using Microsoft.AspNetCore.SignalR.Client;
 using Spectre.Console;
 
 namespace Dalu.App;
 
 public class DaluApp
 {
+    private readonly AbdulClient _client;
     private readonly ConnectionViewModel _connection;
     private readonly DualPanelViewModel _dualPanel;
     private readonly TransferManagerViewModel _transferManager;
     private int _selectedIndex;
     private bool _running;
 
-    public DaluApp(ConnectionViewModel connection, DualPanelViewModel dualPanel, TransferManagerViewModel transferManager)
+    public DaluApp(AbdulClient client, ConnectionViewModel connection, DualPanelViewModel dualPanel, TransferManagerViewModel transferManager)
     {
+        _client = client;
         _connection = connection;
         _dualPanel = dualPanel;
         _transferManager = transferManager;
+
+        _client.ConnectionStateChanged += state =>
+        {
+            _connection.ConnectionStatus = state switch
+            {
+                HubConnectionState.Connected => ConnectionStatus.Connected,
+                HubConnectionState.Connecting => ConnectionStatus.Connecting,
+                HubConnectionState.Reconnecting => ConnectionStatus.Reconnecting,
+                _ => ConnectionStatus.Disconnected,
+            };
+        };
     }
 
-    public void Run()
+    public async Task RunAsync()
     {
         _running = true;
-        _dualPanel.LeftPanel.NavigateTo(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        _dualPanel.RightPanel.NavigateTo(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+        await ListDirectoryForPanel(_dualPanel.LeftPanel, "/");
+        await ListDirectoryForPanel(_dualPanel.RightPanel, "/");
 
         while (_running)
         {
             Render();
+            if (!Console.KeyAvailable)
+            {
+                await Task.Delay(50);
+                continue;
+            }
+
             var key = Console.ReadKey(true);
             HandleKey(key.Key, key.Modifiers);
+        }
+    }
+
+    private async Task ListDirectoryForPanel(PanelViewModel panel, string path)
+    {
+        panel.IsLoading = true;
+        panel.ErrorMessage = null;
+
+        try
+        {
+            var entries = await _client.ListDirectoryAsync(path);
+            panel.NavigateTo(path);
+
+            var viewModels = entries
+                .OrderByDescending(e => e.IsDirectory)
+                .ThenBy(e => e.Name)
+                .Select(e => new FileEntryViewModel(e))
+                .ToList();
+
+            panel.SetFiles(viewModels);
+        }
+        catch (Exception ex)
+        {
+            panel.ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            panel.IsLoading = false;
         }
     }
 
@@ -56,10 +107,10 @@ public class DaluApp
                 _dualPanel.ToggleActiveCommand.Execute(null);
                 break;
             case KeyAction.Open:
-                OpenSelected();
+                OpenSelected().GetAwaiter().GetResult();
                 break;
             case KeyAction.NavigateUp:
-                ActivePanel.NavigateUpCommand.Execute(null);
+                NavigateUp().GetAwaiter().GetResult();
                 break;
             case KeyAction.Select:
                 ToggleSelection();
@@ -93,16 +144,33 @@ public class DaluApp
 
     private PanelViewModel ActivePanel => _dualPanel.Active;
 
-    private void OpenSelected()
+    private async Task OpenSelected()
     {
         var selected = ActivePanel.Files.ElementAtOrDefault(_selectedIndex);
         if (selected is null) return;
 
         if (selected.IsDirectory)
         {
-            ActivePanel.NavigateTo(selected.Path);
             _selectedIndex = 0;
+            await ListDirectoryForPanel(ActivePanel, selected.Path);
         }
+    }
+
+    private async Task NavigateUp()
+    {
+        var current = ActivePanel.CurrentPath;
+        if (string.IsNullOrEmpty(current) || current == "/") return;
+
+        var parent = current.EndsWith('/')
+            ? current.TrimEnd('/').LastIndexOf('/') is int idx and >= 0
+                ? current[..idx] + "/"
+                : "/"
+            : System.IO.Path.GetDirectoryName(current);
+
+        if (string.IsNullOrEmpty(parent)) parent = "/";
+
+        _selectedIndex = 0;
+        await ListDirectoryForPanel(ActivePanel, parent);
     }
 
     private void ToggleSelection()

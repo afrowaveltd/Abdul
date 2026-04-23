@@ -1,0 +1,359 @@
+@page "/dashboard"
+@using Babel.Admin.Services
+@implements IDisposable
+@inject MonitorService MonitorService
+
+<PageTitle>Dashboard - Babel Admin</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Monitoring Dashboard</h2>
+    <div class="d-flex align-items-center gap-2">
+        <span class="@(MonitorService.IsConnected ? "text-success" : "text-danger")">
+            <i class="bi bi-circle-fill"></i>
+            @(MonitorService.IsConnected ? "Connected" : "Disconnected")
+        </span>
+        @if (!MonitorService.IsConnected)
+        {
+            <button class="btn btn-sm btn-primary" @onclick="Connect">Connect</button>
+        }
+        else
+        {
+            <button class="btn btn-sm btn-outline-secondary" @onclick="Disconnect">Disconnect</button>
+        }
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div style="font-size: 2rem;">&#x1F465;</div>
+                <h5 class="card-title">@MonitorService.ConnectedClients</h5>
+                <p class="card-text text-muted">Connected Clients</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div style="font-size: 2rem;">&#x1F4E4;</div>
+                <h5 class="card-title">@MonitorService.ActiveTransfers</h5>
+                <p class="card-text text-muted">Active Transfers</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div style="font-size: 2rem;">&#x1F4BE;</div>
+                <h5 class="card-title">@($"{MonitorService.CacheUsageMb:F1} MB")</h5>
+                <p class="card-text text-muted">Cache Usage</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div style="font-size: 2rem;">&#x23F1;</div>
+                <h5 class="card-title">@(MonitorService.SystemUptime.TotalHours > 0 ? $"{MonitorService.SystemUptime.TotalHours:F1}h" : "0h")</h5>
+                <p class="card-text text-muted">System Uptime</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "live" ? "active" : "")" @onclick="SetTabLive">Live Events <span class="badge bg-secondary">@events.Count</span></button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "transfers" ? "active" : "")" @onclick="SetTabTransfers">Active Transfers</button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "clients" ? "active" : "")" @onclick="SetTabClients">Connected Clients</button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "fileops" ? "active" : "")" @onclick="SetTabFileOps">File Operations</button>
+    </li>
+</ul>
+
+@if (activeTab == "live")
+{
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="d-flex gap-2 align-items-center">
+            <select class="form-select form-select-sm" style="width: auto;" @bind="eventFilter">
+                <option value="All">All</option>
+                <option value="Transfer">Transfer</option>
+                <option value="Auth">Auth</option>
+                <option value="FileSystem">FileSystem</option>
+                <option value="Connection">Connection</option>
+                <option value="Custom">Custom</option>
+            </select>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="autoScroll" @bind="autoScroll" />
+                <label class="form-check-label" for="autoScroll">Auto-scroll</label>
+            </div>
+        </div>
+        <button class="btn btn-sm btn-outline-danger" @onclick="ClearEvents">Clear</button>
+    </div>
+
+    <div class="border rounded event-log" style="height: 400px; overflow-y: auto;" @ref="eventLogRef">
+        @foreach (var evt in filteredEvents)
+        {
+            <div class="d-flex align-items-start px-2 py-1 border-bottom small">
+                <span class="text-muted me-2" style="min-width: 140px; font-family: monospace;">@evt.Timestamp.ToString("HH:mm:ss.fff")</span>
+                <span class="me-2" style="min-width: 90px;">
+                    <span class="@GetSourceColorClass(evt.Source)">@evt.Source</span>
+                </span>
+                <span class="me-2" style="min-width: 80px;">@evt.EventType</span>
+                <span class="me-2" style="min-width: 60px;">
+                    <span class="badge @GetLevelBadgeClass(evt.Level)">@evt.Level</span>
+                </span>
+                <span class="text-truncate">@evt.Summary</span>
+            </div>
+        }
+    </div>
+}
+else if (activeTab == "transfers")
+{
+    <table class="table table-sm table-hover">
+        <thead>
+            <tr>
+                <th>Transfer ID</th>
+                <th>Source</th>
+                <th>Destination</th>
+                <th>File</th>
+                <th>Size</th>
+                <th>Progress</th>
+                <th>Speed</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var evt in transferEvents.Take(20))
+            {
+                <tr>
+                    <td class="font-monospace small">@GetPayload(evt, "TransferId")</td>
+                    <td>@GetPayload(evt, "Source")</td>
+                    <td>@GetPayload(evt, "Destination")</td>
+                    <td>@GetPayload(evt, "FileName")</td>
+                    <td>@GetPayload(evt, "Size")</td>
+                    <td style="min-width: 120px;">
+                        @{
+                            var pct = GetPayload(evt, "Progress");
+                            var pctVal = double.TryParse(pct, out var v) ? v : 0;
+                        }
+                        <div class="progress" style="height: 18px;">
+                            <div class="progress-bar" style="width: @($"{pctVal}%")">@pct%</div>
+                        </div>
+                    </td>
+                    <td>@GetPayload(evt, "Speed")</td>
+                    <td><span class="badge bg-primary">@evt.EventType</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-warning me-1">Pause</button>
+                        <button class="btn btn-sm btn-outline-danger">Cancel</button>
+                    </td>
+                </tr>
+            }
+            @if (!transferEvents.Any())
+            {
+                <tr><td colspan="9" class="text-center text-muted">No active transfers</td></tr>
+            }
+        </tbody>
+    </table>
+}
+else if (activeTab == "clients")
+{
+    <table class="table table-sm table-hover">
+        <thead>
+            <tr>
+                <th>Status</th>
+                <th>Client ID</th>
+                <th>Type</th>
+                <th>IP</th>
+                <th>Connected Since</th>
+                <th>Capabilities</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var evt in clientEvents.Take(50))
+            {
+                <tr>
+                    <td><span class="text-success"><i class="bi bi-circle-fill"></i></span></td>
+                    <td class="font-monospace small">@GetPayload(evt, "ClientId")</td>
+                    <td>@GetPayload(evt, "ClientType")</td>
+                    <td>@GetPayload(evt, "IpAddress")</td>
+                    <td>@evt.Timestamp.ToString("HH:mm:ss")</td>
+                    <td>@GetPayload(evt, "Capabilities")</td>
+                </tr>
+            }
+            @if (!clientEvents.Any())
+            {
+                <tr><td colspan="6" class="text-center text-muted">No client events</td></tr>
+            }
+        </tbody>
+    </table>
+}
+else if (activeTab == "fileops")
+{
+    <table class="table table-sm table-hover">
+        <thead>
+            <tr>
+                <th>Timestamp</th>
+                <th>Path</th>
+                <th>Operation</th>
+                <th>User</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var evt in fileOpEvents.Take(100))
+            {
+                <tr>
+                    <td class="font-monospace small">@evt.Timestamp.ToString("HH:mm:ss.fff")</td>
+                    <td class="text-break">@GetPayload(evt, "Path")</td>
+                    <td>
+                        @{
+                            var op = GetPayload(evt, "Operation");
+                            var opBadge = op switch
+                            {
+                                "Read" => "bg-info",
+                                "Write" => "bg-warning",
+                                "Delete" => "bg-danger",
+                                "Move" => "bg-secondary",
+                                _ => "bg-primary"
+                            };
+                        }
+                        <span class="badge @opBadge">@op</span>
+                    </td>
+                    <td>@GetPayload(evt, "User")</td>
+                    <td>
+                        @{
+                            var result = GetPayload(evt, "Result");
+                        }
+                        <span class="badge @(result == "OK" ? "bg-success" : "bg-danger")">@result</span>
+                    </td>
+                </tr>
+            }
+            @if (!fileOpEvents.Any())
+            {
+                <tr><td colspan="5" class="text-center text-muted">No file operations recorded</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+<div class="mt-3 border-top pt-3">
+    <div class="row">
+        <div class="col-md-8">
+            <h6>Event Statistics (last 60s)</h6>
+            <div class="d-flex gap-3 flex-wrap">
+                @foreach (var g in eventStats)
+                {
+                    <span><strong>@g.Key:</strong> @g.Value</span>
+                }
+                @if (!eventStats.Any())
+                {
+                    <span class="text-muted">No events yet</span>
+                }
+            </div>
+        </div>
+        <div class="col-md-4 text-end">
+            <span class="text-muted small">Total events: @events.Count / 500</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string activeTab = "live";
+    private string eventFilter = "All";
+    private bool autoScroll = true;
+    private List<MonitorEventRecord> events = new();
+    private Timer? _refreshTimer;
+    private ElementReference eventLogRef;
+
+    private void SetTabLive() => activeTab = "live";
+    private void SetTabTransfers() => activeTab = "transfers";
+    private void SetTabClients() => activeTab = "clients";
+    private void SetTabFileOps() => activeTab = "fileops";
+
+    private IEnumerable<MonitorEventRecord> filteredEvents =>
+        eventFilter == "All" ? events : events.Where(e => e.EventType == eventFilter);
+
+    private IEnumerable<MonitorEventRecord> transferEvents =>
+        events.Where(e => e.EventType == "Transfer").Reverse();
+
+    private IEnumerable<MonitorEventRecord> clientEvents =>
+        events.Where(e => e.EventType == "Connection").Reverse();
+
+    private IEnumerable<MonitorEventRecord> fileOpEvents =>
+        events.Where(e => e.EventType == "FileSystem").Reverse();
+
+    private Dictionary<string, int> eventStats =>
+        events.Where(e => e.Timestamp > DateTimeOffset.UtcNow.AddMinutes(-1))
+              .GroupBy(e => e.EventType)
+              .ToDictionary(g => g.Key, g => g.Count());
+
+    protected override void OnInitialized()
+    {
+        MonitorService.OnChange += HandleChange;
+        _refreshTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, 500, 500);
+        _ = Connect();
+    }
+
+    private async Task Connect()
+    {
+        try { await MonitorService.ConnectAsync(); } catch { }
+    }
+
+    private async Task Disconnect()
+    {
+        await MonitorService.DisconnectAsync();
+    }
+
+    private void HandleChange()
+    {
+        events = MonitorService.GetRecentEvents();
+    }
+
+    private void ClearEvents()
+    {
+        MonitorService.ClearEvents();
+        events = MonitorService.GetRecentEvents();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (autoScroll && activeTab == "live" && eventLogRef.Id != null)
+        {
+            _ = eventLogRef.FocusAsync();
+        }
+    }
+
+    private string GetSourceColorClass(string source) => source switch
+    {
+        "MonitorHub" => "text-primary",
+        "TransferManager" => "text-info",
+        "Auth" => "text-warning",
+        _ => "text-secondary"
+    };
+
+    private string GetLevelBadgeClass(string level) => level switch
+    {
+        "Info" => "bg-success",
+        "Warning" => "bg-warning text-dark",
+        "Error" => "bg-danger",
+        "Debug" => "bg-secondary",
+        _ => "bg-primary"
+    };
+
+    private string GetPayload(MonitorEventRecord evt, string key) =>
+        evt.Payload.TryGetValue(key, out var val) ? val?.ToString() ?? "" : "";
+
+    public void Dispose()
+    {
+        MonitorService.OnChange -= HandleChange;
+        _refreshTimer?.Dispose();
+    }
+}

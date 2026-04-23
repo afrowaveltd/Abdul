@@ -1,0 +1,173 @@
+@page "/clients"
+@implements IDisposable
+@inject MonitorService MonitorService
+
+<PageTitle>Clients - Babel Admin</PageTitle>
+
+<h2 class="mb-3">Connected Clients</h2>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex gap-2 align-items-center">
+        <input type="text" class="form-control form-control-sm" style="width: 250px;" placeholder="Search by client ID or type..." @bind="searchTerm" @bind:event="oninput" />
+    </div>
+    <div>
+        <span class="text-muted me-2">Total: @filteredClients.Count()</span>
+    </div>
+</div>
+
+<table class="table table-sm table-hover">
+    <thead>
+        <tr>
+            <th style="width: 36px;"></th>
+            <th>Client ID</th>
+            <th>Type</th>
+            <th>IP Address</th>
+            <th>Connected Since</th>
+            <th>Capabilities</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var client in filteredClients)
+        {
+            var isExpanded = expandedClients.Contains(client.ClientId);
+            <tr>
+                <td>
+                    <span class="text-success"><i class="bi bi-circle-fill" style="font-size: 0.6rem;"></i></span>
+                </td>
+                <td class="font-monospace small">
+                    <button class="btn btn-link btn-sm p-0 text-decoration-none" @onclick="() => ToggleExpand(client.ClientId)">
+                        @(isExpanded ? "▼" : "▶") @client.ClientId
+                    </button>
+                </td>
+                <td>@client.ClientType</td>
+                <td>@client.IpAddress</td>
+                <td>@client.ConnectedSince.ToString("HH:mm:ss")</td>
+                <td>@client.Capabilities</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DisconnectClient(client.ClientId)">Disconnect</button>
+                </td>
+            </tr>
+            if (isExpanded)
+            {
+                <tr>
+                    <td colspan="7" class="bg-light ps-4">
+                        <div class="row small">
+                            <div class="col-md-4">
+                                <strong>Groups:</strong> @client.Groups
+                            </div>
+                            <div class="col-md-4">
+                                <strong>Paths:</strong> @client.Paths
+                            </div>
+                            <div class="col-md-4">
+                                <strong>Session:</strong> @client.ClientId[..8]...
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            }
+        }
+        @if (!filteredClients.Any())
+        {
+            <tr><td colspan="7" class="text-center text-muted">No connected clients</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string searchTerm = "";
+    private HashSet<string> expandedClients = new();
+    private List<ClientInfo> clients = new();
+    private Timer? _refreshTimer;
+
+    private record ClientInfo(
+        string ClientId,
+        string ClientType,
+        string IpAddress,
+        DateTimeOffset ConnectedSince,
+        string Capabilities,
+        string Groups,
+        string Paths);
+
+    private IEnumerable<ClientInfo> filteredClients
+    {
+        get
+        {
+            var q = clients.AsEnumerable();
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var term = searchTerm.ToLowerInvariant();
+                q = q.Where(c => c.ClientId.ToLowerInvariant().Contains(term) || c.ClientType.ToLowerInvariant().Contains(term));
+            }
+            return q;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        MonitorService.OnChange += HandleChange;
+        _refreshTimer = new Timer(_ => InvokeAsync(RefreshClients), null, 1000, 1000);
+        RefreshClients();
+    }
+
+    private void RefreshClients()
+    {
+        var clientEvents = MonitorService.GetRecentEvents()
+            .Where(e => e.EventType == "Connection")
+            .Reverse();
+
+        var connected = new HashSet<string>();
+        var clientMap = new Dictionary<string, ClientInfo>();
+
+        foreach (var evt in clientEvents)
+        {
+            var clientId = GetPayload(evt, "ClientId");
+            if (string.IsNullOrEmpty(clientId)) continue;
+
+            if (evt.Payload.TryGetValue("EventType", out var et) && et?.ToString() == "Disconnected")
+            {
+                connected.Remove(clientId);
+                clientMap.Remove(clientId);
+            }
+            else
+            {
+                connected.Add(clientId);
+                clientMap[clientId] = new ClientInfo(
+                    clientId,
+                    GetPayload(evt, "ClientType") ?? "FileClient",
+                    GetPayload(evt, "IpAddress") ?? "0.0.0.0",
+                    evt.Timestamp,
+                    GetPayload(evt, "Capabilities") ?? "",
+                    GetPayload(evt, "Groups") ?? "",
+                    GetPayload(evt, "Paths") ?? ""
+                );
+            }
+        }
+
+        clients = clientMap.Values.ToList();
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    private void ToggleExpand(string clientId)
+    {
+        if (expandedClients.Contains(clientId))
+            expandedClients.Remove(clientId);
+        else
+            expandedClients.Add(clientId);
+    }
+
+    private void DisconnectClient(string clientId)
+    {
+        clients.RemoveAll(c => c.ClientId == clientId);
+    }
+
+    private string GetPayload(MonitorEventRecord evt, string key) =>
+        evt.Payload.TryGetValue(key, out var val) ? val?.ToString() ?? "" : "";
+
+    public void Dispose()
+    {
+        MonitorService.OnChange -= HandleChange;
+        _refreshTimer?.Dispose();
+    }
+}

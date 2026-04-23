@@ -33,6 +33,11 @@ public class PathGuard
 
     public PathGuardResult Validate(string path)
     {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return new PathGuardResult { IsValid = false, CanonicalPath = path ?? "", DenialReason = "Path is null or empty", FailedStep = 0 };
+        }
+
         var step = 1;
 
         var canonical = Canonicalize(path);

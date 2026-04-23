@@ -15,6 +15,18 @@ public static class PanelView
 
         items.Add(RenderBreadcrumb(panel.Breadcrumb));
 
+        if (panel.IsLoading)
+        {
+            items.Add(new Panel(new Markup("[yellow]Loading...[/]")).Expand());
+            return new Rows(items);
+        }
+
+        if (panel.ErrorMessage is not null)
+        {
+            items.Add(new Panel(new Markup($"[red]Error: {panel.ErrorMessage.EscapeMarkup()}[/]")).Expand());
+            return new Rows(items);
+        }
+
         var table = new Table()
             .Border(TableBorder.Square)
             .Expand();
@@ -64,7 +76,7 @@ public static class PanelView
 
     private static IRenderable RenderBreadcrumb(Faruq.ViewModels.Navigation.BreadcrumbViewModel? breadcrumb)
     {
-        if (breadcrumb.Parts.Count == 0)
+        if (breadcrumb is null || breadcrumb.Parts.Count == 0)
             return new Text("/");
 
         var parts = breadcrumb.Parts.Select(p => $"[blue]{p.Name}[/]").ToList();
@@ -76,7 +88,8 @@ public static class PanelView
         var itemCount = panel.Files.Count;
         var totalSize = panel.Files.Where(f => !f.IsDirectory).Sum(f => f.Size);
         var sizeStr = FormatSize(totalSize);
-        return new Markup($"[dim]{itemCount} items | {sizeStr}[/]");
+        var selected = panel.SelectedFiles.Count > 0 ? $" | [yellow]{panel.SelectedFiles.Count} selected[/]" : "";
+        return new Markup($"[dim]{itemCount} items | {sizeStr}{selected}[/]");
     }
 
     private static string FormatPermissions(FileEntryViewModel file)

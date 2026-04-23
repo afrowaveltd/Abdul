@@ -1,0 +1,155 @@
+@page "/demandqueue"
+@implements IDisposable
+@inject MonitorService MonitorService
+
+<PageTitle>Demand Queue - Babel Admin</PageTitle>
+
+<h2 class="mb-3">Demand Queue</h2>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-danger" @onclick="CleanupCompleted">Cleanup Completed</button>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <span class="text-muted small">Pending: @demandItems.Count(d => d.Status == "Pending")</span>
+        <span class="text-muted small">Cache: @MonitorService.CacheUsageMb.ToString("F1") MB</span>
+        <div class="progress" style="width: 120px; height: 18px;">
+            @{
+                var cachePct = Math.Min(MonitorService.CacheUsageMb / 1024.0 * 100, 100);
+            }
+            <div class="progress-bar @(cachePct > 80 ? "bg-danger" : cachePct > 50 ? "bg-warning" : "bg-success")" style="width: @($"{cachePct}%")">@cachePct.ToString("F0")%</div>
+        </div>
+    </div>
+</div>
+
+<table class="table table-sm table-hover">
+    <thead>
+        <tr>
+            <th>Item ID</th>
+            <th>Client</th>
+            <th>Path</th>
+            <th>Priority</th>
+            <th>Queued At</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in demandItems)
+        {
+            <tr>
+                <td class="font-monospace small">@(item.ItemId.Length > 8 ? item.ItemId[..8] + "..." : item.ItemId)</td>
+                <td>@item.Client</td>
+                <td class="text-break">@item.Path</td>
+                <td>
+                    <span class="badge @(item.Priority == "High" ? "bg-danger" : item.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">
+                        @item.Priority
+                    </span>
+                </td>
+                <td>@item.QueuedAt.ToString("HH:mm:ss")</td>
+                <td>
+                    <span class="badge @GetStatusBadge(item.Status)">@item.Status</span>
+                </td>
+                <td>
+                    @if (item.Status == "Pending" || item.Status == "Processing")
+                    {
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelItem(item.ItemId)">Cancel</button>
+                    }
+                </td>
+            </tr>
+        }
+        @if (!demandItems.Any())
+        {
+            <tr><td colspan="7" class="text-center text-muted">No demand queue items</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<DemandItem> demandItems = new();
+    private Timer? _refreshTimer;
+
+    private record DemandItem(
+        string ItemId,
+        string Client,
+        string Path,
+        string Priority,
+        DateTimeOffset QueuedAt,
+        string Status);
+
+    protected override void OnInitialized()
+    {
+        MonitorService.OnChange += HandleChange;
+        _refreshTimer = new Timer(_ => InvokeAsync(RefreshDemandItems), null, 1000, 1000);
+        RefreshDemandItems();
+    }
+
+    private void RefreshDemandItems()
+    {
+        var demandEvents = MonitorService.GetRecentEvents()
+            .Where(e => e.EventType == "Custom" &&
+                        (e.Payload.ContainsKey("DemandQueued") || e.Payload.ContainsKey("DemandProcessed")))
+            .Reverse();
+
+        var itemMap = new Dictionary<string, DemandItem>();
+
+        foreach (var evt in demandEvents)
+        {
+            var itemId = GetPayload(evt, "ItemId");
+            if (string.IsNullOrEmpty(itemId)) continue;
+
+            var status = evt.Payload.ContainsKey("DemandProcessed") ? "Completed" : "Pending";
+            var priority = GetPayload(evt, "Priority");
+            if (string.IsNullOrEmpty(priority)) priority = "Normal";
+
+            if (status == "Completed")
+            {
+                itemMap.Remove(itemId);
+            }
+            else
+            {
+                itemMap[itemId] = new DemandItem(
+                    itemId,
+                    GetPayload(evt, "Client"),
+                    GetPayload(evt, "Path"),
+                    priority,
+                    evt.Timestamp,
+                    status
+                );
+            }
+        }
+
+        demandItems = itemMap.Values.OrderByDescending(d => d.Priority == "High").ThenBy(d => d.QueuedAt).ToList();
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    private void CancelItem(string itemId)
+    {
+        demandItems.RemoveAll(d => d.ItemId == itemId);
+    }
+
+    private void CleanupCompleted()
+    {
+        demandItems.RemoveAll(d => d.Status == "Completed");
+    }
+
+    private string GetStatusBadge(string status) => status switch
+    {
+        "Pending" => "bg-warning text-dark",
+        "Processing" => "bg-info",
+        "Completed" => "bg-success",
+        "Failed" => "bg-danger",
+        "Cancelled" => "bg-secondary",
+        _ => "bg-secondary"
+    };
+
+    private string GetPayload(MonitorEventRecord evt, string key) =>
+        evt.Payload.TryGetValue(key, out var val) ? val?.ToString() ?? "" : "";
+
+    public void Dispose()
+    {
+        MonitorService.OnChange -= HandleChange;
+        _refreshTimer?.Dispose();
+    }
+}

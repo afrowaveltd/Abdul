@@ -1,0 +1,220 @@
+@page "/transfers"
+@implements IDisposable
+@inject MonitorService MonitorService
+
+<PageTitle>Transfers - Babel Admin</PageTitle>
+
+<h2 class="mb-3">Transfer Management</h2>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex gap-2">
+        <select class="form-select form-select-sm" style="width: auto;" @bind="transferFilter">
+            <option value="All">All</option>
+            <option value="Active">Active</option>
+            <option value="Completed">Completed</option>
+            <option value="Failed">Failed</option>
+        </select>
+    </div>
+    <span class="text-muted small">Total: @filteredTransfers.Count()</span>
+</div>
+
+<table class="table table-sm table-hover">
+    <thead>
+        <tr>
+            <th style="width: 36px;"></th>
+            <th>Transfer ID</th>
+            <th>Source</th>
+            <th>Destination</th>
+            <th>File</th>
+            <th>Size</th>
+            <th>Progress</th>
+            <th>Speed</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var transfer in filteredTransfers)
+        {
+            var isExpanded = expandedTransfers.Contains(transfer.TransferId);
+            <tr>
+                <td>
+                    <button class="btn btn-link btn-sm p-0" @onclick="() => ToggleExpand(transfer.TransferId)">
+                        @(isExpanded ? "▼" : "▶")
+                    </button>
+                </td>
+                <td class="font-monospace small">@transfer.TransferId[..8]...</td>
+                <td>@transfer.Source</td>
+                <td>@transfer.Destination</td>
+                <td class="text-break">@transfer.FileName</td>
+                <td>@transfer.Size</td>
+                <td style="min-width: 120px;">
+                    <div class="progress" style="height: 18px;">
+                        <div class="progress-bar @GetProgressColor(transfer.Status)" style="width: @($"{transfer.Progress}%")">@transfer.Progress%</div>
+                    </div>
+                </td>
+                <td>@transfer.Speed</td>
+                <td>
+                    <span class="badge @GetStatusBadge(transfer.Status)">@transfer.Status</span>
+                </td>
+                <td>
+                    @if (transfer.Status == "Active")
+                    {
+                        <button class="btn btn-sm btn-outline-warning me-1" @onclick="() => PauseTransfer(transfer.TransferId)">Pause</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelTransfer(transfer.TransferId)">Cancel</button>
+                    }
+                    else if (transfer.Status == "Failed")
+                    {
+                        <button class="btn btn-sm btn-outline-primary" @onclick="() => RetryTransfer(transfer.TransferId)">Retry</button>
+                    }
+                    else if (transfer.Status == "Paused")
+                    {
+                        <button class="btn btn-sm btn-outline-success" @onclick="() => ResumeTransfer(transfer.TransferId)">Resume</button>
+                    }
+                </td>
+            </tr>
+            if (isExpanded)
+            {
+                <tr>
+                    <td colspan="10" class="bg-light ps-4">
+                        <div class="row small">
+                            <div class="col-md-3"><strong>Chunk Progress:</strong> @transfer.ChunkProgress</div>
+                            <div class="col-md-3"><strong>Buffer Mode:</strong> @transfer.BufferMode</div>
+                            <div class="col-md-3"><strong>Speed:</strong> @transfer.Speed</div>
+                            <div class="col-md-3"><strong>Transfer ID:</strong> @transfer.TransferId</div>
+                        </div>
+                    </td>
+                </tr>
+            }
+        }
+        @if (!filteredTransfers.Any())
+        {
+            <tr><td colspan="10" class="text-center text-muted">No transfers found</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string transferFilter = "All";
+    private HashSet<string> expandedTransfers = new();
+    private List<TransferInfo> transfers = new();
+    private Timer? _refreshTimer;
+
+    private record TransferInfo(
+        string TransferId,
+        string Source,
+        string Destination,
+        string FileName,
+        string Size,
+        double Progress,
+        string Speed,
+        string Status,
+        string ChunkProgress,
+        string BufferMode);
+
+    private IEnumerable<TransferInfo> filteredTransfers
+    {
+        get
+        {
+            return transferFilter switch
+            {
+                "Active" => transfers.Where(t => t.Status == "Active"),
+                "Completed" => transfers.Where(t => t.Status == "Completed"),
+                "Failed" => transfers.Where(t => t.Status == "Failed"),
+                _ => transfers
+            };
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        MonitorService.OnChange += HandleChange;
+        _refreshTimer = new Timer(_ => InvokeAsync(RefreshTransfers), null, 1000, 1000);
+        RefreshTransfers();
+    }
+
+    private void RefreshTransfers()
+    {
+        var transferEvents = MonitorService.GetRecentEvents()
+            .Where(e => e.EventType == "Transfer")
+            .Reverse();
+
+        var transferMap = new Dictionary<string, TransferInfo>();
+
+        foreach (var evt in transferEvents)
+        {
+            var tid = GetPayload(evt, "TransferId");
+            if (string.IsNullOrEmpty(tid)) continue;
+
+            var status = evt.Payload.TryGetValue("Status", out var s) ? s.ToString() ?? "" : "";
+            if (string.IsNullOrEmpty(status))
+            {
+                status = evt.Payload.Keys.FirstOrDefault(k => k.Contains("Started") || k.Contains("Completed") || k.Contains("Failed")) switch
+                {
+                    "TransferStarted" => "Active",
+                    "TransferCompleted" => "Completed",
+                    "TransferFailed" => "Failed",
+                    _ => "Active"
+                };
+            }
+
+            var progress = double.TryParse(GetPayload(evt, "Progress"), out var p) ? p : 0;
+
+            transferMap[tid] = new TransferInfo(
+                tid,
+                GetPayload(evt, "Source"),
+                GetPayload(evt, "Destination"),
+                GetPayload(evt, "FileName"),
+                GetPayload(evt, "Size"),
+                progress,
+                GetPayload(evt, "Speed"),
+                status,
+                GetPayload(evt, "ChunkProgress"),
+                GetPayload(evt, "BufferMode")
+            );
+        }
+
+        transfers = transferMap.Values.ToList();
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    private void ToggleExpand(string transferId)
+    {
+        if (expandedTransfers.Contains(transferId))
+            expandedTransfers.Remove(transferId);
+        else
+            expandedTransfers.Add(transferId);
+    }
+
+    private void PauseTransfer(string transferId) { }
+    private void CancelTransfer(string transferId) { transfers.RemoveAll(t => t.TransferId == transferId); }
+    private void RetryTransfer(string transferId) { }
+    private void ResumeTransfer(string transferId) { }
+
+    private string GetStatusBadge(string status) => status switch
+    {
+        "Active" => "bg-primary",
+        "Completed" => "bg-success",
+        "Failed" => "bg-danger",
+        "Paused" => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+
+    private string GetProgressColor(string status) => status switch
+    {
+        "Completed" => "bg-success",
+        "Failed" => "bg-danger",
+        "Paused" => "bg-warning",
+        _ => ""
+    };
+
+    private string GetPayload(MonitorEventRecord evt, string key) =>
+        evt.Payload.TryGetValue(key, out var val) ? val?.ToString() ?? "" : "";
+
+    public void Dispose()
+    {
+        MonitorService.OnChange -= HandleChange;
+        _refreshTimer?.Dispose();
+    }
+}
