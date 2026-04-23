@@ -1,3 +1,4 @@
+using Atlas.Service.FileSystem;
 using Faruq.Core.Eventing;
 using Faruq.Core.Models;
 using Faruq.Core.Protocol;
@@ -9,6 +10,7 @@ public class ConnectionManager : IConnectionManager, IDisposable
 {
     private readonly EventAggregator _eventAggregator;
     private readonly ILogger<ConnectionManager> _logger;
+    private readonly IFileSystemProvider _fileSystemProvider;
     private HubConnection? _hubConnection;
     private readonly object _stateLock = new();
     private bool _isConnected;
@@ -23,10 +25,11 @@ public class ConnectionManager : IConnectionManager, IDisposable
     public event EventHandler? ConnectionLost;
     public event EventHandler? ConnectionRestored;
 
-    public ConnectionManager(EventAggregator eventAggregator, ILogger<ConnectionManager> logger)
+    public ConnectionManager(EventAggregator eventAggregator, ILogger<ConnectionManager> logger, IFileSystemProvider fileSystemProvider)
     {
         _eventAggregator = eventAggregator;
         _logger = logger;
+        _fileSystemProvider = fileSystemProvider;
     }
 
     public async Task<ConnectResponse> ConnectAsync(string hubUrl, ConnectRequest request)
@@ -82,7 +85,7 @@ public class ConnectionManager : IConnectionManager, IDisposable
         lock (_stateLock) { _isConnected = true; }
         ConnectionRestored?.Invoke(this, EventArgs.Empty);
         _eventAggregator.Publish(MonitorEvent.Create("ConnectionManager", "Connected", Level.Info)
-            .WithPayload("SessionId", response.SessionId));
+            .WithPayload("SessionId", response.SessionId.ToString()));
 
         return response;
     }
@@ -126,15 +129,35 @@ public class ConnectionManager : IConnectionManager, IDisposable
         _hubConnection.On<DemandRequestMessage>("PrepareOnDemandFile", async (request) =>
         {
             _eventAggregator.Publish(MonitorEvent.Create("ConnectionManager", "OnDemandFileRequested", Level.Info)
-                .WithPayload("DemandId", request.DemandId)
+                .WithPayload("DemandId", request.DemandId.ToString())
                 .WithPayload("FilePath", request.FilePath));
 
             var statusMessage = new DemandStatusMessage
             {
                 DemandId = request.DemandId,
-                Status = DemandStatus.AvailableOnHub,
-                CachedFilePath = request.FilePath,
             };
+
+            try
+            {
+                var fileInfo = await _fileSystemProvider.GetFileInfoAsync(request.FilePath);
+                if (fileInfo is not null)
+                {
+                    statusMessage.Status = DemandStatus.AvailableOnHub;
+                    statusMessage.CachedFilePath = request.FilePath;
+                    statusMessage.FileSize = fileInfo.Size;
+                }
+                else
+                {
+                    statusMessage.Status = DemandStatus.Failed;
+                    statusMessage.ErrorMessage = "File not found";
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("On-demand file check failed for {Path}: {Message}", request.FilePath, ex.Message);
+                statusMessage.Status = DemandStatus.Failed;
+                statusMessage.ErrorMessage = ex.Message;
+            }
 
             try
             {

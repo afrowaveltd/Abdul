@@ -51,6 +51,12 @@ public class ClientRegistry : IClientRegistry
         return null;
     }
 
+    public string? GetConnectionIdForClient(string clientId)
+    {
+        _clientIdToConnectionId.TryGetValue(clientId, out var connectionId);
+        return connectionId;
+    }
+
     public IEnumerable<ClientInfo> GetAll() => _byConnectionId.Values;
 
     public IEnumerable<ClientInfo> GetByType(ClientType type) =>

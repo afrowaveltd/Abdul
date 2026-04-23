@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Faruq.Core.Models;
 using Faruq.Core.Protocol;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -34,24 +33,6 @@ public class AbdulConnection : IAsyncDisposable
         _connection.Reconnected += _ => { ConnectionStateChanged?.Invoke(true); return Task.CompletedTask; };
         _connection.Closed += _ => { ConnectionStateChanged?.Invoke(false); return Task.CompletedTask; };
 
-        _connection.On<List<FileEntry>>("DirectoryListing", entries =>
-        {
-            _lastListedEntries = entries;
-            _listTcs?.TrySetResult(entries);
-        });
-
-        _connection.On<FileEntry>("FileInfoEntry", entry =>
-        {
-            _lastFileInfo = entry;
-            _fileInfoTcs?.TrySetResult(entry);
-        });
-
-        _connection.On<TransferReady>("TransferReady", ready =>
-        {
-            _lastTransferReady = ready;
-            _transferTcs?.TrySetResult(ready);
-        });
-
         await _connection.StartAsync(ct);
 
         var request = new ConnectRequest
@@ -75,47 +56,47 @@ public class AbdulConnection : IAsyncDisposable
         ConnectionStateChanged?.Invoke(true);
     }
 
-    private List<FileEntry>? _lastListedEntries;
-    private TaskCompletionSource<List<FileEntry>>? _listTcs;
-    private FileEntry? _lastFileInfo;
-    private TaskCompletionSource<FileEntry>? _fileInfoTcs;
-    private TransferReady? _lastTransferReady;
-    private TaskCompletionSource<TransferReady>? _transferTcs;
-
     public async Task<List<FileEntry>> ListDirectoryAsync(string path, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_connection is null, this);
-        _listTcs = new TaskCompletionSource<List<FileEntry>>();
-        await _connection.SendAsync("ListDirectory", path, ct);
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(30));
-        return await _listTcs.Task.WaitAsync(cts.Token);
+        var entries = await _connection.InvokeAsync<List<FileEntry>>("ListDirectory", path, ct);
+        return entries ?? [];
     }
 
-    public async Task<FileEntry> GetFileInfoAsync(string path, CancellationToken ct = default)
+    public async Task<FileEntry?> GetFileInfoAsync(string path, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_connection is null, this);
-        _fileInfoTcs = new TaskCompletionSource<FileEntry>();
-        await _connection.SendAsync("GetFileInfo", path, ct);
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(15));
-        return await _fileInfoTcs.Task.WaitAsync(cts.Token);
+        return await _connection.InvokeAsync<FileEntry?>("GetFileInfo", path, ct);
     }
 
     public async Task<TransferReady> InitiateTransferAsync(TransferInitRequest request, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_connection is null, this);
-        _transferTcs = new TaskCompletionSource<TransferReady>();
-        await _connection.SendAsync("InitiateTransfer", request, ct);
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(60));
-        return await _transferTcs.Task.WaitAsync(cts.Token);
+        return await _connection.InvokeAsync<TransferReady>("InitiateTransfer", request, ct);
     }
 
     public async Task CancelTransferAsync(Guid transferId, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_connection is null, this);
-        await _connection.SendAsync("CancelTransfer", transferId, ct);
+        await _connection.InvokeAsync("CancelTransfer", transferId, ct);
+    }
+
+    public async Task<FsOperationResult> CreateDirectoryAsync(string path, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_connection is null, this);
+        return await _connection.InvokeAsync<FsOperationResult>("CreateDirectory", path, ct);
+    }
+
+    public async Task<FsOperationResult> DeleteAsync(string path, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_connection is null, this);
+        return await _connection.InvokeAsync<FsOperationResult>("Delete", path, ct);
+    }
+
+    public async Task<FsOperationResult> MoveAsync(string fromPath, string toPath, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_connection is null, this);
+        return await _connection.InvokeAsync<FsOperationResult>("Move", fromPath, toPath, ct);
     }
 
     public async ValueTask DisposeAsync()

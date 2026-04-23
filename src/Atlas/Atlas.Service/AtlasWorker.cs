@@ -147,68 +147,28 @@ public class AtlasWorker : BackgroundService
         if (!_connectionManager.IsConnected) return;
         var connection = _connectionManager.Connection;
 
-        connection.On<string>("ListDirectory", async path =>
+        connection.On<FsRequest>("ExecuteFsRequest", async request =>
         {
             try
             {
-                var entries = await _fileSystemProvider.ListDirectoryAsync(path);
-                await connection.SendAsync("ListDirectoryResult", entries);
+                var response = await ExecuteFsRequest(request);
+                if (_connectionManager.IsConnected)
+                {
+                    await connection.InvokeAsync("HandleFsResponse", response, _workerCts?.Token ?? CancellationToken.None);
+                }
             }
             catch (Exception ex)
             {
-                await connection.SendAsync("ListDirectoryError", ex.Message);
-            }
-        });
-
-        connection.On<string>("GetFileInfo", async path =>
-        {
-            try
-            {
-                var entry = await _fileSystemProvider.GetFileInfoAsync(path);
-                await connection.SendAsync("GetFileInfoResult", entry);
-            }
-            catch (Exception ex)
-            {
-                await connection.SendAsync("GetFileInfoError", ex.Message);
-            }
-        });
-
-        connection.On<string>("CreateDirectory", async path =>
-        {
-            try
-            {
-                var result = await _fileSystemProvider.CreateDirectoryAsync(path);
-                await connection.SendAsync("CreateDirectoryResult", result);
-            }
-            catch (Exception ex)
-            {
-                await connection.SendAsync("CreateDirectoryError", OperationResult.Fail(ex.Message));
-            }
-        });
-
-        connection.On<string, bool>("Delete", async (path, recursive) =>
-        {
-            try
-            {
-                var result = await _fileSystemProvider.DeleteAsync(path, recursive);
-                await connection.SendAsync("DeleteResult", result);
-            }
-            catch (Exception ex)
-            {
-                await connection.SendAsync("DeleteError", OperationResult.Fail(ex.Message));
-            }
-        });
-
-        connection.On<string, string>("Move", async (fromPath, toPath) =>
-        {
-            try
-            {
-                var result = await _fileSystemProvider.MoveAsync(fromPath, toPath);
-                await connection.SendAsync("MoveResult", result);
-            }
-            catch (Exception ex)
-            {
-                await connection.SendAsync("MoveError", OperationResult.Fail(ex.Message));
+                var errorResponse = new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = false,
+                    ErrorMessage = ex.Message,
+                };
+                if (_connectionManager.IsConnected)
+                {
+                    await connection.InvokeAsync("HandleFsResponse", errorResponse, _workerCts?.Token ?? CancellationToken.None);
+                }
             }
         });
 
@@ -223,6 +183,91 @@ public class AtlasWorker : BackgroundService
                 _logger.LogError(ex, "Transfer failed for {TransferId}", request.TransferId);
             }
         });
+    }
+
+    private async Task<FsResponse> ExecuteFsRequest(FsRequest request)
+    {
+        var pathGuardResult = _pathGuard.Validate(request.Path);
+        if (!pathGuardResult.IsValid)
+        {
+            return new FsResponse
+            {
+                RequestId = request.RequestId,
+                Success = false,
+                ErrorMessage = pathGuardResult.DenialReason ?? "Path validation failed",
+            };
+        }
+
+        switch (request.Method)
+        {
+            case "ListDirectory":
+            {
+                var entries = await _fileSystemProvider.ListDirectoryAsync(request.Path);
+                return new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = true,
+                    Entries = entries,
+                };
+            }
+            case "GetFileInfo":
+            {
+                var entry = await _fileSystemProvider.GetFileInfoAsync(request.Path);
+                return new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = true,
+                    FileInfo = entry,
+                };
+            }
+            case "CreateDirectory":
+            {
+                var result = await _fileSystemProvider.CreateDirectoryAsync(request.Path);
+                return new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = result.Success,
+                    ErrorMessage = result.ErrorMessage,
+                };
+            }
+            case "Delete":
+            {
+                var result = await _fileSystemProvider.DeleteAsync(request.Path, recursive: true);
+                return new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = result.Success,
+                    ErrorMessage = result.ErrorMessage,
+                };
+            }
+            case "Move":
+            {
+                var destGuardResult = _pathGuard.Validate(request.DestinationPath ?? string.Empty);
+                if (!destGuardResult.IsValid)
+                {
+                    return new FsResponse
+                    {
+                        RequestId = request.RequestId,
+                        Success = false,
+                        ErrorMessage = destGuardResult.DenialReason ?? "Destination path validation failed",
+                    };
+                }
+                var result = await _fileSystemProvider.MoveAsync(request.Path, request.DestinationPath!);
+                return new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = result.Success,
+                    ErrorMessage = result.ErrorMessage,
+                };
+            }
+            default:
+                return new FsResponse
+                {
+                    RequestId = request.RequestId,
+                    Success = false,
+                    ErrorMessage = $"Unknown method: {request.Method}",
+                };
+        }
     }
 
     private async Task HandleTransferRequest(TransferInitRequest request)

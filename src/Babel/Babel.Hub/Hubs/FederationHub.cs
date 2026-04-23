@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using Babel.Hub.Models;
+using Faruq.Core.Eventing;
 using Faruq.Core.Models;
 using Microsoft.AspNetCore.SignalR;
 
@@ -6,23 +8,36 @@ namespace Babel.Hub.Hubs;
 
 public class FederationHub : Microsoft.AspNetCore.SignalR.Hub
 {
-    private static readonly Dictionary<string, HubInfo> _knownHubs = new();
-    private static readonly object _hubLock = new();
+    private static readonly ConcurrentDictionary<string, HubInfo> _knownHubsByHubId = new();
+    private static readonly ConcurrentDictionary<string, string> _connectionToHubId = new();
+    private static readonly ConcurrentDictionary<string, List<ClientInfo>> _clientRegistryByHubId = new();
+    private static readonly ConcurrentDictionary<string, HubLoadInfo> _hubLoadsByHubId = new();
+
+    private readonly EventAggregator _eventAggregator;
+
+    public FederationHub(EventAggregator eventAggregator)
+    {
+        _eventAggregator = eventAggregator;
+    }
 
     public async Task<FederationAccept> RegisterHub(HubInfo request)
     {
-        lock (_hubLock)
-        {
-            _knownHubs[request.HubId] = request;
-        }
+        _knownHubsByHubId[request.HubId] = request;
+        _connectionToHubId[Context.ConnectionId] = request.HubId;
+        request.ConnectedAt = DateTimeOffset.UtcNow;
 
         var accept = new FederationAccept
         {
             HubId = request.HubId,
             Accepted = true,
             Reason = "Welcome to the federation",
-            KnownHubs = _knownHubs.Values.ToList(),
+            KnownHubs = _knownHubsByHubId.Values.ToList(),
         };
+
+        _eventAggregator.Publish(MonitorEvent.Create("FederationHub", "HubRegistered", Level.Info)
+            .WithPayload("HubId", request.HubId)
+            .WithPayload("Endpoint", request.Endpoint)
+            .WithPayload("Region", request.Region));
 
         await Clients.Others.SendAsync("OnHubJoined", request);
 
@@ -31,14 +46,23 @@ public class FederationHub : Microsoft.AspNetCore.SignalR.Hub
 
     public Task SyncClientRegistry(List<ClientInfo> clients)
     {
+        if (_connectionToHubId.TryGetValue(Context.ConnectionId, out var hubId))
+        {
+            _clientRegistryByHubId[hubId] = clients;
+
+            _eventAggregator.Publish(MonitorEvent.Create("FederationHub", "ClientRegistrySynced", Level.Info)
+                .WithPayload("HubId", hubId)
+                .WithPayload("ClientCount", clients.Count.ToString()));
+        }
+
         return Task.CompletedTask;
     }
 
     public Task<RouteResponse> RequestClientRoute(string clientId)
     {
-        lock (_hubLock)
+        foreach (var (hubId, clients) in _clientRegistryByHubId)
         {
-            foreach (var hub in _knownHubs.Values)
+            if (clients.Any(c => c.ClientId == clientId) && _knownHubsByHubId.TryGetValue(hubId, out var hub))
             {
                 return Task.FromResult(new RouteResponse
                 {
@@ -54,53 +78,45 @@ public class FederationHub : Microsoft.AspNetCore.SignalR.Hub
 
     public Task Heartbeat(string hubId, HubLoadInfo load)
     {
-        lock (_hubLock)
-        {
-            if (_knownHubs.TryGetValue(hubId, out var info))
-            {
-                _knownHubs[hubId] = info;
-            }
-        }
+        _hubLoadsByHubId[hubId] = load;
+
+        _eventAggregator.Publish(MonitorEvent.Create("FederationHub", "HeartbeatReceived", Level.Debug)
+            .WithPayload("HubId", hubId)
+            .WithPayload("ActiveConnections", load.ActiveConnections.ToString())
+            .WithPayload("CpuUsagePercent", load.CpuUsagePercent.ToString("F1"))
+            .WithPayload("AvailableRamMb", load.AvailableRamMb.ToString()));
+
         return Task.CompletedTask;
     }
 
     public Task<TopologyMap> RequestTopology()
     {
-        lock (_hubLock)
-        {
-            return Task.FromResult(new TopologyMap
-            {
-                Hubs = _knownHubs.Values.ToList(),
-                Links = _knownHubs.Keys
-                    .SelectMany(from => _knownHubs.Keys
-                        .Where(to => to != from)
-                        .Select(to => (from, to)))
-                    .ToList(),
-            });
-        }
-    }
+        var hubs = _knownHubsByHubId.Values.ToList();
+        var links = _knownHubsByHubId.Keys
+            .SelectMany(from => _knownHubsByHubId.Keys
+                .Where(to => to != from)
+                .Select(to => (from, to)))
+            .ToList();
 
-    public override async Task OnConnectedAsync()
-    {
-        await base.OnConnectedAsync();
+        return Task.FromResult(new TopologyMap
+        {
+            Hubs = hubs,
+            Links = links,
+        });
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        string? disconnectedHubId = null;
-        lock (_hubLock)
+        if (_connectionToHubId.TryRemove(Context.ConnectionId, out var hubId))
         {
-            var entry = _knownHubs.FirstOrDefault(kvp => kvp.Key == Context.ConnectionId);
-            if (!string.IsNullOrEmpty(entry.Key))
-            {
-                disconnectedHubId = entry.Value.HubId;
-                _knownHubs.Remove(entry.Key);
-            }
-        }
+            _knownHubsByHubId.TryRemove(hubId, out _);
+            _clientRegistryByHubId.TryRemove(hubId, out _);
+            _hubLoadsByHubId.TryRemove(hubId, out _);
 
-        if (disconnectedHubId is not null)
-        {
-            await Clients.Others.SendAsync("OnHubLeft", disconnectedHubId, "Disconnected");
+            _eventAggregator.Publish(MonitorEvent.Create("FederationHub", "HubDisconnected", Level.Warning)
+                .WithPayload("HubId", hubId));
+
+            await Clients.Others.SendAsync("OnHubLeft", hubId, "Disconnected");
         }
 
         await base.OnDisconnectedAsync(exception);

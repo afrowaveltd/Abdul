@@ -201,7 +201,9 @@ public class DaluApp
         var name = AnsiConsole.Ask<string>("Directory name:");
         if (!string.IsNullOrWhiteSpace(name))
         {
-            ActivePanel.CreateFolderCommand.Execute(null);
+            var fullPath = ActivePanel.CurrentPath.TrimEnd('/') + "/" + name;
+            _client.CreateDirectoryAsync(fullPath).GetAwaiter().GetResult();
+            _ = ListDirectoryForPanel(ActivePanel, ActivePanel.CurrentPath);
         }
     }
 }

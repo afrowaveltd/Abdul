@@ -165,3 +165,28 @@ public class TransferResumeMessage
     public Guid TransferId { get; set; }
     public int ResumeFromChunk { get; set; }
 }
+
+public class FsRequest
+{
+    public Guid RequestId { get; set; } = Guid.NewGuid();
+    public string Method { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+    public string? DestinationPath { get; set; }
+    public string CallerConnectionId { get; set; } = string.Empty;
+}
+
+public class FsResponse
+{
+    public Guid RequestId { get; set; }
+    public bool Success { get; set; }
+    public string? ErrorMessage { get; set; }
+    public List<FileEntry>? Entries { get; set; }
+    public FileEntry? FileInfo { get; set; }
+}
+
+public class FsOperationResult
+{
+    public bool Success { get; set; }
+    public string Path { get; set; } = string.Empty;
+    public string? Error { get; set; }
+}

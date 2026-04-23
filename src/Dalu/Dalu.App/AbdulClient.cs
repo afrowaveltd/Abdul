@@ -96,6 +96,33 @@ public class AbdulClient
         return await _connection.InvokeAsync<TransferReady>("InitiateTransfer", request, ct);
     }
 
+    public async Task<FsOperationResult> CreateDirectoryAsync(string path, CancellationToken ct = default)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+            throw new InvalidOperationException("Not connected to hub.");
+
+        var result = await _connection.InvokeAsync<FsOperationResult>("CreateDirectory", path, ct);
+        return result;
+    }
+
+    public async Task<FsOperationResult> DeleteAsync(string path, CancellationToken ct = default)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+            throw new InvalidOperationException("Not connected to hub.");
+
+        var result = await _connection.InvokeAsync<FsOperationResult>("Delete", path, ct);
+        return result;
+    }
+
+    public async Task<FsOperationResult> MoveAsync(string fromPath, string toPath, CancellationToken ct = default)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+            throw new InvalidOperationException("Not connected to hub.");
+
+        var result = await _connection.InvokeAsync<FsOperationResult>("Move", fromPath, toPath, ct);
+        return result;
+    }
+
     public async Task DisconnectAsync()
     {
         if (_connection is not null)

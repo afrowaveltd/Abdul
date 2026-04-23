@@ -13,13 +13,15 @@ public class ControlHub : Microsoft.AspNetCore.SignalR.Hub
     private readonly ITransferOrchestrator _transferOrchestrator;
     private readonly IDemandQueueService _demandQueueService;
     private readonly TransferStateManager _transferStateManager;
+    private readonly IFileSystemService _fileSystemService;
 
-    public ControlHub(IClientRegistry clientRegistry, ITransferOrchestrator transferOrchestrator, IDemandQueueService demandQueueService, TransferStateManager transferStateManager)
+    public ControlHub(IClientRegistry clientRegistry, ITransferOrchestrator transferOrchestrator, IDemandQueueService demandQueueService, TransferStateManager transferStateManager, IFileSystemService fileSystemService)
     {
         _clientRegistry = clientRegistry;
         _transferOrchestrator = transferOrchestrator;
         _demandQueueService = demandQueueService;
         _transferStateManager = transferStateManager;
+        _fileSystemService = fileSystemService;
     }
 
     public async Task<ConnectResponse> Connect(ConnectRequest request)
@@ -81,30 +83,37 @@ public class ControlHub : Microsoft.AspNetCore.SignalR.Hub
         });
     }
 
-    public Task<List<FileEntry>> ListDirectory(string path)
+    public async Task<List<FileEntry>> ListDirectory(string path)
     {
-        var entries = new List<FileEntry>();
-        return Task.FromResult(entries);
+        return await _fileSystemService.ListDirectoryAsync(path, Context.ConnectionId);
     }
 
-    public Task<FileEntry?> GetFileInfo(string path)
+    public async Task<FileEntry?> GetFileInfo(string path)
     {
-        return Task.FromResult<FileEntry?>(null);
+        return await _fileSystemService.GetFileInfoAsync(path, Context.ConnectionId);
     }
 
-    public Task<OperationResult> CreateDirectory(string path)
+    public async Task<FsOperationResult> CreateDirectory(string path)
     {
-        return Task.FromResult(new OperationResult { Success = true, Path = path });
+        var result = await _fileSystemService.CreateDirectoryAsync(path, Context.ConnectionId);
+        return new FsOperationResult { Success = result.Success, Path = result.Path, Error = result.Error };
     }
 
-    public Task<OperationResult> Delete(string path)
+    public async Task<FsOperationResult> Delete(string path)
     {
-        return Task.FromResult(new OperationResult { Success = true, Path = path });
+        var result = await _fileSystemService.DeleteAsync(path, Context.ConnectionId);
+        return new FsOperationResult { Success = result.Success, Path = result.Path, Error = result.Error };
     }
 
-    public Task<OperationResult> Move(string fromPath, string toPath)
+    public async Task<FsOperationResult> Move(string fromPath, string toPath)
     {
-        return Task.FromResult(new OperationResult { Success = true, Path = toPath });
+        var result = await _fileSystemService.MoveAsync(fromPath, toPath, Context.ConnectionId);
+        return new FsOperationResult { Success = result.Success, Path = result.Path, Error = result.Error };
+    }
+
+    public Task HandleFsResponse(FsResponse response)
+    {
+        return _fileSystemService.CompleteFsResponseAsync(response);
     }
 
     public async Task<TransferReady> InitiateTransfer(TransferInitRequest request)
@@ -251,11 +260,6 @@ public class ControlHub : Microsoft.AspNetCore.SignalR.Hub
         {
             await _demandQueueService.MarkFailedAsync(message.DemandId, message.ErrorMessage ?? "Unknown error");
         }
-    }
-
-    public override async Task OnConnectedAsync()
-    {
-        await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)

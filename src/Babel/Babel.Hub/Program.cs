@@ -48,6 +48,7 @@ builder.Services.AddSingleton<ITransferOrchestrator, TransferOrchestrator>();
 builder.Services.AddSingleton<IDemandQueueService, DemandQueueService>();
 builder.Services.AddSingleton<DemandCacheManager>();
 builder.Services.AddSingleton<TransferStateManager>();
+builder.Services.AddSingleton<IFileSystemService, FileSystemService>();
 builder.Services.Configure<DemandConfig>(builder.Configuration.GetSection("Abdul:Hub:Demand"));
 
 builder.Services.AddHealthChecks()
