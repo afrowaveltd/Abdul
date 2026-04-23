@@ -42,16 +42,31 @@ public class EminWorker : BackgroundService
 
         try
         {
+            await _vfsOperations.EnsureConnectedAsync(stoppingToken);
+            _logger.LogInformation("Connected to Babel Hub");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to connect to Babel Hub at {HubUrl}", _config.HubUrl);
+            return;
+        }
+
+        try
+        {
             await _vfsProvider.MountAsync(mountPoint, stoppingToken);
             _logger.LogInformation("Virtual filesystem mounted at {MountPoint}", mountPoint);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to mount virtual filesystem at {MountPoint}", mountPoint);
+            await _vfsOperations.DisconnectAsync();
             return;
         }
 
-        _logger.LogInformation("Connecting to hub at {HubUrl}", _config.HubUrl);
+        if (_config.Cache.PrefetchEnabled)
+        {
+            _ = _prefetchEngine.PrefetchDirectoryAsync("/");
+        }
 
         try
         {
@@ -68,12 +83,22 @@ public class EminWorker : BackgroundService
 
         try
         {
-            await _vfsProvider.UnmountAsync(stoppingToken);
+            await _vfsProvider.UnmountAsync(CancellationToken.None);
             _logger.LogInformation("Virtual filesystem unmounted");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to unmount virtual filesystem");
+        }
+
+        try
+        {
+            await _vfsOperations.DisconnectAsync();
+            _logger.LogInformation("Disconnected from Babel Hub");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to disconnect from Babel Hub");
         }
     }
 }

@@ -1,4 +1,5 @@
 @page "/transfers"
+@using Babel.Admin.Services
 @implements IDisposable
 @inject MonitorService MonitorService
 
@@ -43,7 +44,7 @@
                         @(isExpanded ? "▼" : "▶")
                     </button>
                 </td>
-                <td class="font-monospace small">@transfer.TransferId[..8]...</td>
+                <td class="font-monospace small">@(transfer.TransferId.Length > 8 ? transfer.TransferId[..8] + "..." : transfer.TransferId)</td>
                 <td>@transfer.Source</td>
                 <td>@transfer.Destination</td>
                 <td class="text-break">@transfer.FileName</td>
@@ -97,22 +98,10 @@
 @code {
     private string transferFilter = "All";
     private HashSet<string> expandedTransfers = new();
-    private List<TransferInfo> transfers = new();
+    private List<TransferRecord> transfers = new();
     private Timer? _refreshTimer;
 
-    private record TransferInfo(
-        string TransferId,
-        string Source,
-        string Destination,
-        string FileName,
-        string Size,
-        double Progress,
-        string Speed,
-        string Status,
-        string ChunkProgress,
-        string BufferMode);
-
-    private IEnumerable<TransferInfo> filteredTransfers
+    private IEnumerable<TransferRecord> filteredTransfers
     {
         get
         {
@@ -135,46 +124,7 @@
 
     private void RefreshTransfers()
     {
-        var transferEvents = MonitorService.GetRecentEvents()
-            .Where(e => e.EventType == "Transfer")
-            .Reverse();
-
-        var transferMap = new Dictionary<string, TransferInfo>();
-
-        foreach (var evt in transferEvents)
-        {
-            var tid = GetPayload(evt, "TransferId");
-            if (string.IsNullOrEmpty(tid)) continue;
-
-            var status = evt.Payload.TryGetValue("Status", out var s) ? s.ToString() ?? "" : "";
-            if (string.IsNullOrEmpty(status))
-            {
-                status = evt.Payload.Keys.FirstOrDefault(k => k.Contains("Started") || k.Contains("Completed") || k.Contains("Failed")) switch
-                {
-                    "TransferStarted" => "Active",
-                    "TransferCompleted" => "Completed",
-                    "TransferFailed" => "Failed",
-                    _ => "Active"
-                };
-            }
-
-            var progress = double.TryParse(GetPayload(evt, "Progress"), out var p) ? p : 0;
-
-            transferMap[tid] = new TransferInfo(
-                tid,
-                GetPayload(evt, "Source"),
-                GetPayload(evt, "Destination"),
-                GetPayload(evt, "FileName"),
-                GetPayload(evt, "Size"),
-                progress,
-                GetPayload(evt, "Speed"),
-                status,
-                GetPayload(evt, "ChunkProgress"),
-                GetPayload(evt, "BufferMode")
-            );
-        }
-
-        transfers = transferMap.Values.ToList();
+        transfers = MonitorService.Transfers.ToList();
     }
 
     private void HandleChange() => InvokeAsync(StateHasChanged);
@@ -208,9 +158,6 @@
         "Paused" => "bg-warning",
         _ => ""
     };
-
-    private string GetPayload(MonitorEventRecord evt, string key) =>
-        evt.Payload.TryGetValue(key, out var val) ? val?.ToString() ?? "" : "";
 
     public void Dispose()
     {

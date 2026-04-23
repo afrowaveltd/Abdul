@@ -153,3 +153,15 @@ public class DemandCancelMessage
 {
     public Guid DemandId { get; set; }
 }
+
+public class TransferPauseMessage
+{
+    public Guid TransferId { get; set; }
+    public int LastAckedChunk { get; set; }
+}
+
+public class TransferResumeMessage
+{
+    public Guid TransferId { get; set; }
+    public int ResumeFromChunk { get; set; }
+}

@@ -1,5 +1,6 @@
 using Babel.Hub.Hubs;
 using Babel.Hub.Middleware;
+using Babel.Hub.Models;
 using Babel.Hub.Services;
 using Faruq.Core.Eventing;
 using Faruq.Core.Models;
@@ -40,10 +41,13 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSingleton<EventAggregator>();
+builder.Services.AddSingleton<ILdapAuthService, LdapAuthService>();
+builder.Services.Configure<LdapConfig>(builder.Configuration.GetSection("Abdul:Hub:Ldap"));
 builder.Services.AddSingleton<IClientRegistry, ClientRegistry>();
 builder.Services.AddSingleton<ITransferOrchestrator, TransferOrchestrator>();
 builder.Services.AddSingleton<IDemandQueueService, DemandQueueService>();
 builder.Services.AddSingleton<DemandCacheManager>();
+builder.Services.AddSingleton<TransferStateManager>();
 builder.Services.Configure<DemandConfig>(builder.Configuration.GetSection("Abdul:Hub:Demand"));
 
 builder.Services.AddHealthChecks()

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using Faruq.Core.Models;
@@ -11,18 +12,34 @@ public class PhysicalFileSystemProvider : IFileSystemProvider
         var entries = new List<FileEntry>();
         await Task.Run(() =>
         {
-            foreach (var entry in Directory.EnumerateFileSystemEntries(path))
+            try
             {
-                FileSystemInfo fsi = File.Exists(entry) ? new FileInfo(entry) : new DirectoryInfo(entry);
-                var (owner, group) = GetOwnerGroup(entry);
-                var fe = FileEntry.FromFileInfo(fsi, owner, group);
-
-                if ((fsi.Attributes & FileAttributes.ReparsePoint) != 0)
+                foreach (var entry in Directory.EnumerateFileSystemEntries(path))
                 {
-                    fe.IconHint = "symlink";
-                }
+                    try
+                    {
+                        FileSystemInfo fsi = File.Exists(entry) ? new FileInfo(entry) : new DirectoryInfo(entry);
+                        var (owner, group) = GetOwnerGroup(entry);
+                        var fe = FileEntry.FromFileInfo(fsi, owner, group);
 
-                entries.Add(fe);
+                        if ((fsi.Attributes & FileAttributes.ReparsePoint) != 0)
+                        {
+                            fe.IconHint = "symlink";
+                        }
+
+                        fe.CanRead = HasReadAccess(fsi);
+                        fe.CanWrite = HasWriteAccess(fsi);
+                        fe.CanExecute = HasExecuteAccess(fsi);
+
+                        entries.Add(fe);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch
+            {
             }
         });
         return entries;
@@ -40,6 +57,10 @@ public class PhysicalFileSystemProvider : IFileSystemProvider
             {
                 fe.IconHint = "symlink";
             }
+
+            fe.CanRead = HasReadAccess(fsi);
+            fe.CanWrite = HasWriteAccess(fsi);
+            fe.CanExecute = HasExecuteAccess(fsi);
 
             return fe;
         });
@@ -258,6 +279,61 @@ public class PhysicalFileSystemProvider : IFileSystemProvider
             var dirName = new DirectoryInfo(dir).Name;
             CopyDirectory(dir, System.IO.Path.Combine(destDir, dirName));
         }
+    }
+
+    private static bool HasReadAccess(FileSystemInfo fsi)
+    {
+        try
+        {
+            if (fsi is FileInfo fi)
+            {
+                using var fs = fi.OpenRead();
+                return true;
+            }
+            if (fsi is DirectoryInfo di)
+            {
+                _ = di.EnumerateFileSystemInfos().FirstOrDefault();
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static bool HasWriteAccess(FileSystemInfo fsi)
+    {
+        try
+        {
+            if (fsi is FileInfo fi)
+            {
+                return !fi.IsReadOnly;
+            }
+            if (fsi is DirectoryInfo di)
+            {
+                var testPath = System.IO.Path.Combine(di.FullName, $"__write_test_{Guid.NewGuid():N}");
+                File.WriteAllText(testPath, "");
+                File.Delete(testPath);
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static bool HasExecuteAccess(FileSystemInfo fsi)
+    {
+        try
+        {
+            if (fsi is FileInfo fi)
+            {
+                return fi.Extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                    || fi.Extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)
+                    || fi.Extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
+                    || fi.Extension.Equals(".ps1", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
+        return false;
     }
 
     private class FileSystemChangeObservable : IObservable<FileSystemChange>

@@ -12,12 +12,14 @@ public class ControlHub : Microsoft.AspNetCore.SignalR.Hub
     private readonly IClientRegistry _clientRegistry;
     private readonly ITransferOrchestrator _transferOrchestrator;
     private readonly IDemandQueueService _demandQueueService;
+    private readonly TransferStateManager _transferStateManager;
 
-    public ControlHub(IClientRegistry clientRegistry, ITransferOrchestrator transferOrchestrator, IDemandQueueService demandQueueService)
+    public ControlHub(IClientRegistry clientRegistry, ITransferOrchestrator transferOrchestrator, IDemandQueueService demandQueueService, TransferStateManager transferStateManager)
     {
         _clientRegistry = clientRegistry;
         _transferOrchestrator = transferOrchestrator;
         _demandQueueService = demandQueueService;
+        _transferStateManager = transferStateManager;
     }
 
     public async Task<ConnectResponse> Connect(ConnectRequest request)
@@ -129,10 +131,66 @@ public class ControlHub : Microsoft.AspNetCore.SignalR.Hub
         await Clients.Caller.SendAsync("OnTransferStatusChanged", _transferOrchestrator.GetTransfer(Guid.Parse(transferId)));
     }
 
-    public async Task PauseTransfer(string transferId)
+    public async Task PauseTransfer(Guid transferId)
     {
-        await _transferOrchestrator.PauseTransfer(Guid.Parse(transferId));
-        await Clients.Caller.SendAsync("OnTransferStatusChanged", _transferOrchestrator.GetTransfer(Guid.Parse(transferId)));
+        var state = _transferStateManager.GetOrCreate(transferId);
+        state.LastChunkSequence = _transferOrchestrator.GetTransfer(transferId)?.CurrentSequence ?? state.LastChunkSequence;
+
+        await _transferOrchestrator.PauseTransfer(transferId);
+        _transferStateManager.UpdateStatus(transferId, TransferStatus.Paused);
+
+        var pauseMsg = new TransferPauseMessage
+        {
+            TransferId = transferId,
+            LastAckedChunk = state.LastChunkSequence,
+        };
+
+        var transfer = _transferOrchestrator.GetTransfer(transferId);
+        if (transfer is not null)
+        {
+            var fileClient = _clientRegistry.GetByClientId(transfer.SourceClientId);
+            if (fileClient is not null)
+                await Clients.Group($"fileclient_{transfer.SourceClientId}").SendAsync("OnTransferPaused", pauseMsg);
+
+            var destClient = _clientRegistry.GetByClientId(transfer.DestinationClientId);
+            if (destClient is not null)
+                await Clients.Group($"fileclient_{transfer.DestinationClientId}").SendAsync("OnTransferPaused", pauseMsg);
+        }
+
+        await Clients.Caller.SendAsync("OnTransferStatusChanged", _transferOrchestrator.GetTransfer(transferId));
+    }
+
+    public async Task ResumePausedTransfer(Guid transferId, int fromChunk)
+    {
+        await _transferOrchestrator.ResumeTransfer(new TransferResumeRequest
+        {
+            TransferId = transferId,
+            LastAckedChunk = fromChunk,
+            TotalChunks = _transferOrchestrator.GetTransfer(transferId)?.TotalChunks ?? fromChunk,
+            Hash = _transferOrchestrator.GetTransfer(transferId)?.Hash ?? string.Empty,
+        });
+
+        _transferStateManager.UpdateStatus(transferId, TransferStatus.Active);
+
+        var resumeMsg = new TransferResumeMessage
+        {
+            TransferId = transferId,
+            ResumeFromChunk = fromChunk,
+        };
+
+        var transfer = _transferOrchestrator.GetTransfer(transferId);
+        if (transfer is not null)
+        {
+            var fileClient = _clientRegistry.GetByClientId(transfer.SourceClientId);
+            if (fileClient is not null)
+                await Clients.Group($"fileclient_{transfer.SourceClientId}").SendAsync("OnTransferResumed", resumeMsg);
+
+            var destClient = _clientRegistry.GetByClientId(transfer.DestinationClientId);
+            if (destClient is not null)
+                await Clients.Group($"fileclient_{transfer.DestinationClientId}").SendAsync("OnTransferResumed", resumeMsg);
+        }
+
+        await Clients.Caller.SendAsync("OnTransferStatusChanged", _transferOrchestrator.GetTransfer(transferId));
     }
 
     public async Task<DemandItem> RequestFileOnDemand(DemandRequestMessage request)

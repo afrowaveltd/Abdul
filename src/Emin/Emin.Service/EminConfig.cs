@@ -6,6 +6,7 @@ public class EminConfig
     public string MountPoint { get; set; } = "/mnt/abdul";
     public string Label { get; set; } = "Abdul Network Storage";
     public string HubUrl { get; set; } = "https://localhost:5100/hubs/control";
+    public string TransferHubUrl { get; set; } = "https://localhost:5100/hubs/transfer";
     public EminCacheConfig Cache { get; set; } = new();
     public EminFileSystemConfig FileSystem { get; set; } = new();
 }

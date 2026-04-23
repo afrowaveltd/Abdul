@@ -173,6 +173,45 @@ public class AtlasWorker : BackgroundService
             }
         });
 
+        connection.On<string>("CreateDirectory", async path =>
+        {
+            try
+            {
+                var result = await _fileSystemProvider.CreateDirectoryAsync(path);
+                await connection.SendAsync("CreateDirectoryResult", result);
+            }
+            catch (Exception ex)
+            {
+                await connection.SendAsync("CreateDirectoryError", OperationResult.Fail(ex.Message));
+            }
+        });
+
+        connection.On<string, bool>("Delete", async (path, recursive) =>
+        {
+            try
+            {
+                var result = await _fileSystemProvider.DeleteAsync(path, recursive);
+                await connection.SendAsync("DeleteResult", result);
+            }
+            catch (Exception ex)
+            {
+                await connection.SendAsync("DeleteError", OperationResult.Fail(ex.Message));
+            }
+        });
+
+        connection.On<string, string>("Move", async (fromPath, toPath) =>
+        {
+            try
+            {
+                var result = await _fileSystemProvider.MoveAsync(fromPath, toPath);
+                await connection.SendAsync("MoveResult", result);
+            }
+            catch (Exception ex)
+            {
+                await connection.SendAsync("MoveError", OperationResult.Fail(ex.Message));
+            }
+        });
+
         connection.On<TransferInitRequest>("InitiateTransfer", async request =>
         {
             try

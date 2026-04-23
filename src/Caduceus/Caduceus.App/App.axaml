@@ -5,22 +5,151 @@
 
     <Application.Styles>
         <FluentTheme />
+
         <Style Selector="Window">
-            <Setter Property="Background" Value="{DynamicResource SystemChromeLowBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource SystemBaseHighBrush}" />
+            <Setter Property="Background" Value="#1E1E2E" />
+            <Setter Property="Foreground" Value="#CDD6F4" />
+            <Setter Property="FontSize" Value="13" />
         </Style>
-        <Style Selector="ListBox">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
+
         <Style Selector="Border">
             <Setter Property="CornerRadius" Value="0" />
+        </Style>
+
+        <Style Selector="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Foreground" Value="#CDD6F4" />
+        </Style>
+
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="#313244" />
+            <Setter Property="Foreground" Value="#CDD6F4" />
+        </Style>
+
+        <Style Selector="ListBoxItem:selected:focus">
+            <Setter Property="Background" Value="#45475A" />
+        </Style>
+
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Background" Value="#313244" />
+        </Style>
+
+        <Style Selector="GridSplitter">
+            <Setter Property="Background" Value="#45475A" />
+        </Style>
+
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#313244" />
+            <Setter Property="Foreground" Value="#CDD6F4" />
+            <Setter Property="BorderBrush" Value="#585B70" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+
+        <Style Selector="TextBox:focus">
+            <Setter Property="BorderBrush" Value="#89B4FA" />
+        </Style>
+
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#313244" />
+            <Setter Property="Foreground" Value="#CDD6F4" />
+            <Setter Property="BorderBrush" Value="#45475A" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+
+        <Style Selector="Button:pointerover">
+            <Setter Property="Background" Value="#45475A" />
+        </Style>
+
+        <Style Selector="Button:pressed">
+            <Setter Property="Background" Value="#585B70" />
+        </Style>
+
+        <Style Selector="ProgressBar">
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="Foreground" Value="#89B4FA" />
+            <Setter Property="Background" Value="#313244" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="#CDD6F4" />
+        </Style>
+
+        <Style Selector="TextBlock.FKeyLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#A6ADC8" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+
+        <Style Selector="Border.FunctionKeyBar">
+            <Setter Property="Background" Value="#181825" />
+            <Setter Property="Padding" Value="8,4" />
+        </Style>
+
+        <Style Selector="Border.StatusBar">
+            <Setter Property="Background" Value="#181825" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+
+        <Style Selector="Border.TopBar">
+            <Setter Property="Background" Value="#181825" />
+            <Setter Property="Padding" Value="8,6" />
+        </Style>
+
+        <Style Selector="Border.PanelBorder">
+            <Setter Property="BorderBrush" Value="#45475A" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="#1E1E2E" />
+        </Style>
+
+        <Style Selector="Border.ActivePanelBorder">
+            <Setter Property="BorderBrush" Value="#89B4FA" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="#1E1E2E" />
+        </Style>
+
+        <Style Selector="Border.TransferPanel">
+            <Setter Property="Background" Value="#181825" />
+            <Setter Property="BorderBrush" Value="#45475A" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+
+        <Style Selector="Ellipse.ConnectedDot">
+            <Setter Property="Fill" Value="#A6E3A1" />
+        </Style>
+
+        <Style Selector="Ellipse.DisconnectedDot">
+            <Setter Property="Fill" Value="#F38BA8" />
         </Style>
     </Application.Styles>
 
     <Application.Resources>
-        <SolidColorBrush x:Key="AbdulAccentBrush" Color="#0078D4" />
-        <SolidColorBrush x:Key="AbdulBackgroundBrush" Color="#1E1E1E" />
-        <SolidColorBrush x:Key="AbdulPanelBrush" Color="#252526" />
-        <SolidColorBrush x:Key="AbdulBorderBrush" Color="#3E3E42" />
+        <SolidColorBrush x:Key="AbdulAccentBrush" Color="#89B4FA" />
+        <SolidColorBrush x:Key="AbdulBackgroundBrush" Color="#1E1E2E" />
+        <SolidColorBrush x:Key="AbdulPanelBrush" Color="#313244" />
+        <SolidColorBrush x:Key="AbdulBorderBrush" Color="#45475A" />
+        <SolidColorBrush x:Key="AbdulSurface0Brush" Color="#313244" />
+        <SolidColorBrush x:Key="AbdulSurface1Brush" Color="#45475A" />
+        <SolidColorBrush x:Key="AbdulSurface2Brush" Color="#585B70" />
+        <SolidColorBrush x:Key="AbdulMantleBrush" Color="#181825" />
+        <SolidColorBrush x:Key="AbdulTextBrush" Color="#CDD6F4" />
+        <SolidColorBrush x:Key="AbdulSubtextBrush" Color="#A6ADC8" />
+        <SolidColorBrush x:Key="AbdulGreenBrush" Color="#A6E3A1" />
+        <SolidColorBrush x:Key="AbdulRedBrush" Color="#F38BA8" />
+        <SolidColorBrush x:Key="AbdulYellowBrush" Color="#F9E2AF" />
+        <SolidColorBrush x:Key="AbdulBlueBrush" Color="#89B4FA" />
     </Application.Resources>
 </Application>

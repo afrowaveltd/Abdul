@@ -3,61 +3,181 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:Faruq.ViewModels.Panels"
-        mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="700"
+        xmlns:tm="using:Faruq.ViewModels.Transfer"
+        mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="750"
         x:Class="Caduceus.App.Views.MainWindow"
         x:DataType="vm:DualPanelViewModel"
         Title="Abdul - Caduceus"
-        Width="1200" Height="700"
+        Width="1200" Height="750"
         MinWidth="800" MinHeight="500">
 
     <Design.DataContext>
         <vm:DualPanelViewModel />
     </Design.DataContext>
 
-    <Panel>
-        <Grid RowDefinitions="Auto,*,Auto,Auto">
-            <Grid ColumnDefinitions="*,Auto,*" Row="0">
-                <Border Grid.Column="0" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="0,0,1,1">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="{Binding LeftPanel.CurrentPath}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-                <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" />
-                <Border Grid.Column="2" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="1,0,0,1">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="{Binding RightPanel.CurrentPath}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-            </Grid>
+    <Window.Styles>
+        <Style Selector="TextBlock.DirName">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#89B4FA" />
+        </Style>
+    </Window.Styles>
 
-            <Grid ColumnDefinitions="*,Auto,*" Row="1">
-                <Border Grid.Column="0" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="0,0,1,0">
-                    <ListBox ItemsSource="{Binding LeftPanel.Files}" />
-                </Border>
-                <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" />
-                <Border Grid.Column="2" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="1,0,0,0">
-                    <ListBox ItemsSource="{Binding RightPanel.Files}" />
-                </Border>
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <Border Grid.Row="0" Classes="TopBar">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="Hub:" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#A6ADC8" Margin="0,0,6,0" />
+                <TextBox Grid.Column="1" x:Name="HubUrlBox" PlaceholderText="http://localhost:5100/hubs/control" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="2" Text="User:" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#A6ADC8" Margin="0,0,6,0" />
+                <TextBox Grid.Column="3" x:Name="UsernameBox" PlaceholderText="username" Width="120" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="4" x:Name="ConnectionStatusText" Text="Disconnected" VerticalAlignment="Center" Foreground="#F38BA8" Margin="0,0,6,0" />
+                <Ellipse Grid.Column="5" x:Name="ConnectionDot" Width="10" Height="10" Classes="DisconnectedDot" VerticalAlignment="Center" />
             </Grid>
+        </Border>
 
-            <Border Grid.Row="2" Padding="4" BorderBrush="{DynamicResource SystemBaseMediumLowBrush}" BorderThickness="0,1,0,0" MinHeight="60">
-                <TextBlock Text="Transfer panel" VerticalAlignment="Center" />
+        <Grid Grid.Row="1" x:Name="BreadcrumbRow" ColumnDefinitions="*,4,*">
+            <Border Grid.Column="0" Classes="StatusBar" BorderBrush="#45475A" BorderThickness="0,0,0,1">
+                <ItemsControl x:Name="LeftBreadcrumb" ItemsSource="{Binding LeftPanel.Breadcrumb.Parts}" Margin="4,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <Button Content="{Binding Name}" Padding="4,1" FontSize="12" />
+                                <TextBlock Text="&#x25B8;" FontSize="10" VerticalAlignment="Center" Foreground="#585B70" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Border>
-
-            <Border Grid.Row="3" Padding="4" Background="{DynamicResource SystemChromeMediumBrush}" MinHeight="24">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <TextBlock Text="F1 Help" />
-                    <TextBlock Text="F2 Rename" />
-                    <TextBlock Text="F3 View" />
-                    <TextBlock Text="F4 Edit" />
-                    <TextBlock Text="F5 Copy" />
-                    <TextBlock Text="F6 Move" />
-                    <TextBlock Text="F7 Dir" />
-                    <TextBlock Text="F8 Del" />
-                    <TextBlock Text="F9 Menu" />
-                    <TextBlock Text="F10 Quit" />
-                </StackPanel>
+            <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" />
+            <Border Grid.Column="2" Classes="StatusBar" BorderBrush="#45475A" BorderThickness="0,0,0,1">
+                <ItemsControl x:Name="RightBreadcrumb" ItemsSource="{Binding RightPanel.Breadcrumb.Parts}" Margin="4,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <Button Content="{Binding Name}" Padding="4,1" FontSize="12" />
+                                <TextBlock Text="&#x25B8;" FontSize="10" VerticalAlignment="Center" Foreground="#585B70" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Border>
         </Grid>
-    </Panel>
+
+        <Grid Grid.Row="2" x:Name="PanelsRow" ColumnDefinitions="*,4,*">
+            <Border x:Name="LeftPanelBorder" Grid.Column="0" Classes="ActivePanelBorder">
+                <Grid RowDefinitions="*,Auto">
+                    <ListBox x:Name="LeftFileList"
+                             Grid.Row="0"
+                             ItemsSource="{Binding LeftPanel.Files}"
+                             DoubleTapped="OnLeftDoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,1">
+                                    <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding DisplaySize}" FontSize="11" Foreground="#A6ADC8" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Modified, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}" FontSize="11" Foreground="#585B70" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border Grid.Row="1" Classes="StatusBar" BorderBrush="#45475A" BorderThickness="0,1,0,0">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <TextBlock x:Name="LeftFileCount" Grid.Column="0" FontSize="11" Foreground="#A6ADC8" />
+                            <TextBlock Grid.Column="1" FontSize="11" Foreground="#585B70" />
+                            <TextBlock x:Name="LeftTotalSize" Grid.Column="2" FontSize="11" Foreground="#A6ADC8" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" />
+
+            <Border x:Name="RightPanelBorder" Grid.Column="2" Classes="PanelBorder">
+                <Grid RowDefinitions="*,Auto">
+                    <ListBox x:Name="RightFileList"
+                             Grid.Row="0"
+                             ItemsSource="{Binding RightPanel.Files}"
+                             DoubleTapped="OnRightDoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,1">
+                                    <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding DisplaySize}" FontSize="11" Foreground="#A6ADC8" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Modified, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}" FontSize="11" Foreground="#585B70" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border Grid.Row="1" Classes="StatusBar" BorderBrush="#45475A" BorderThickness="0,1,0,0">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <TextBlock x:Name="RightFileCount" Grid.Column="0" FontSize="11" Foreground="#A6ADC8" />
+                            <TextBlock Grid.Column="1" FontSize="11" Foreground="#585B70" />
+                            <TextBlock x:Name="RightTotalSize" Grid.Column="2" FontSize="11" Foreground="#A6ADC8" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Expander Grid.Row="3" x:Name="TransferExpander" IsExpanded="True" Header="Transfers" Classes="TransferPanel" HorizontalAlignment="Stretch">
+            <Border Classes="TransferPanel" MinHeight="60" MaxHeight="160" Padding="4">
+                <ListBox x:Name="TransferList">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="tm:TransferItemViewModel">
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,2">
+                                <TextBlock Grid.Column="0" Text="{Binding FileName}" FontSize="12" VerticalAlignment="Center" />
+                                <ProgressBar Grid.Column="1" Value="{Binding ProgressPercent}" Width="120" Margin="8,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Content="X" Padding="4,1" Margin="4,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+        </Expander>
+
+        <Border Grid.Row="4" Classes="FunctionKeyBar" BorderBrush="#45475A" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F3" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="View" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F4" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="Edit" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F5" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="Copy" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F6" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="Move" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F7" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="Mkdir" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F8" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="Delete" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="FKeyLabel" Text="F10" FontWeight="Bold" Foreground="#89B4FA" />
+                    <TextBlock Classes="FKeyLabel" Text="Quit" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
 </Window>

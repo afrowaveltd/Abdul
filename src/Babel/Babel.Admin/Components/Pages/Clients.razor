@@ -1,4 +1,5 @@
 @page "/clients"
+@using Babel.Admin.Services
 @implements IDisposable
 @inject MonitorService MonitorService
 
@@ -33,7 +34,7 @@
             var isExpanded = expandedClients.Contains(client.ClientId);
             <tr>
                 <td>
-                    <span class="text-success"><i class="bi bi-circle-fill" style="font-size: 0.6rem;"></i></span>
+                    <span class="@(client.IsConnected ? "text-success" : "text-danger")"><i class="bi bi-circle-fill" style="font-size: 0.6rem;"></i></span>
                 </td>
                 <td class="font-monospace small">
                     <button class="btn btn-link btn-sm p-0 text-decoration-none" @onclick="() => ToggleExpand(client.ClientId)">
@@ -45,7 +46,10 @@
                 <td>@client.ConnectedSince.ToString("HH:mm:ss")</td>
                 <td>@client.Capabilities</td>
                 <td>
-                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DisconnectClient(client.ClientId)">Disconnect</button>
+                    @if (client.IsConnected)
+                    {
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DisconnectClient(client.ClientId)">Disconnect</button>
+                    }
                 </td>
             </tr>
             if (isExpanded)
@@ -60,7 +64,7 @@
                                 <strong>Paths:</strong> @client.Paths
                             </div>
                             <div class="col-md-4">
-                                <strong>Session:</strong> @client.ClientId[..8]...
+                                <strong>Session:</strong> @(client.ClientId.Length > 8 ? client.ClientId[..8] + "..." : client.ClientId)
                             </div>
                         </div>
                     </td>
@@ -77,19 +81,10 @@
 @code {
     private string searchTerm = "";
     private HashSet<string> expandedClients = new();
-    private List<ClientInfo> clients = new();
+    private List<ClientRecord> clients = new();
     private Timer? _refreshTimer;
 
-    private record ClientInfo(
-        string ClientId,
-        string ClientType,
-        string IpAddress,
-        DateTimeOffset ConnectedSince,
-        string Capabilities,
-        string Groups,
-        string Paths);
-
-    private IEnumerable<ClientInfo> filteredClients
+    private IEnumerable<ClientRecord> filteredClients
     {
         get
         {
@@ -112,39 +107,7 @@
 
     private void RefreshClients()
     {
-        var clientEvents = MonitorService.GetRecentEvents()
-            .Where(e => e.EventType == "Connection")
-            .Reverse();
-
-        var connected = new HashSet<string>();
-        var clientMap = new Dictionary<string, ClientInfo>();
-
-        foreach (var evt in clientEvents)
-        {
-            var clientId = GetPayload(evt, "ClientId");
-            if (string.IsNullOrEmpty(clientId)) continue;
-
-            if (evt.Payload.TryGetValue("EventType", out var et) && et?.ToString() == "Disconnected")
-            {
-                connected.Remove(clientId);
-                clientMap.Remove(clientId);
-            }
-            else
-            {
-                connected.Add(clientId);
-                clientMap[clientId] = new ClientInfo(
-                    clientId,
-                    GetPayload(evt, "ClientType") ?? "FileClient",
-                    GetPayload(evt, "IpAddress") ?? "0.0.0.0",
-                    evt.Timestamp,
-                    GetPayload(evt, "Capabilities") ?? "",
-                    GetPayload(evt, "Groups") ?? "",
-                    GetPayload(evt, "Paths") ?? ""
-                );
-            }
-        }
-
-        clients = clientMap.Values.ToList();
+        clients = MonitorService.Clients.ToList();
     }
 
     private void HandleChange() => InvokeAsync(StateHasChanged);
@@ -161,9 +124,6 @@
     {
         clients.RemoveAll(c => c.ClientId == clientId);
     }
-
-    private string GetPayload(MonitorEventRecord evt, string key) =>
-        evt.Payload.TryGetValue(key, out var val) ? val?.ToString() ?? "" : "";
 
     public void Dispose()
     {

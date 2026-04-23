@@ -116,6 +116,7 @@
 }
 else if (activeTab == "transfers")
 {
+    var liveTransfers = MonitorService.Transfers;
     <table class="table table-sm table-hover">
         <thead>
             <tr>
@@ -131,32 +132,28 @@ else if (activeTab == "transfers")
             </tr>
         </thead>
         <tbody>
-            @foreach (var evt in transferEvents.Take(20))
+            @foreach (var t in liveTransfers.Take(20))
             {
                 <tr>
-                    <td class="font-monospace small">@GetPayload(evt, "TransferId")</td>
-                    <td>@GetPayload(evt, "Source")</td>
-                    <td>@GetPayload(evt, "Destination")</td>
-                    <td>@GetPayload(evt, "FileName")</td>
-                    <td>@GetPayload(evt, "Size")</td>
+                    <td class="font-monospace small">@(t.TransferId.Length > 8 ? t.TransferId[..8] + "..." : t.TransferId)</td>
+                    <td>@t.Source</td>
+                    <td>@t.Destination</td>
+                    <td>@t.FileName</td>
+                    <td>@t.Size</td>
                     <td style="min-width: 120px;">
-                        @{
-                            var pct = GetPayload(evt, "Progress");
-                            var pctVal = double.TryParse(pct, out var v) ? v : 0;
-                        }
                         <div class="progress" style="height: 18px;">
-                            <div class="progress-bar" style="width: @($"{pctVal}%")">@pct%</div>
+                            <div class="progress-bar" style="width: @($"{t.Progress}%")">@t.Progress%</div>
                         </div>
                     </td>
-                    <td>@GetPayload(evt, "Speed")</td>
-                    <td><span class="badge bg-primary">@evt.EventType</span></td>
+                    <td>@t.Speed</td>
+                    <td><span class="badge bg-primary">@t.Status</span></td>
                     <td>
                         <button class="btn btn-sm btn-outline-warning me-1">Pause</button>
                         <button class="btn btn-sm btn-outline-danger">Cancel</button>
                     </td>
                 </tr>
             }
-            @if (!transferEvents.Any())
+            @if (!liveTransfers.Any())
             {
                 <tr><td colspan="9" class="text-center text-muted">No active transfers</td></tr>
             }
@@ -165,6 +162,7 @@ else if (activeTab == "transfers")
 }
 else if (activeTab == "clients")
 {
+    var liveClients = MonitorService.Clients.Where(c => c.IsConnected).ToList();
     <table class="table table-sm table-hover">
         <thead>
             <tr>
@@ -177,18 +175,18 @@ else if (activeTab == "clients")
             </tr>
         </thead>
         <tbody>
-            @foreach (var evt in clientEvents.Take(50))
+            @foreach (var c in liveClients.Take(50))
             {
                 <tr>
                     <td><span class="text-success"><i class="bi bi-circle-fill"></i></span></td>
-                    <td class="font-monospace small">@GetPayload(evt, "ClientId")</td>
-                    <td>@GetPayload(evt, "ClientType")</td>
-                    <td>@GetPayload(evt, "IpAddress")</td>
-                    <td>@evt.Timestamp.ToString("HH:mm:ss")</td>
-                    <td>@GetPayload(evt, "Capabilities")</td>
+                    <td class="font-monospace small">@(c.ClientId.Length > 8 ? c.ClientId[..8] + "..." : c.ClientId)</td>
+                    <td>@c.ClientType</td>
+                    <td>@c.IpAddress</td>
+                    <td>@c.ConnectedSince.ToString("HH:mm:ss")</td>
+                    <td>@c.Capabilities</td>
                 </tr>
             }
-            @if (!clientEvents.Any())
+            @if (!liveClients.Any())
             {
                 <tr><td colspan="6" class="text-center text-muted">No client events</td></tr>
             }
@@ -281,12 +279,6 @@ else if (activeTab == "fileops")
     private IEnumerable<MonitorEventRecord> filteredEvents =>
         eventFilter == "All" ? events : events.Where(e => e.EventType == eventFilter);
 
-    private IEnumerable<MonitorEventRecord> transferEvents =>
-        events.Where(e => e.EventType == "Transfer").Reverse();
-
-    private IEnumerable<MonitorEventRecord> clientEvents =>
-        events.Where(e => e.EventType == "Connection").Reverse();
-
     private IEnumerable<MonitorEventRecord> fileOpEvents =>
         events.Where(e => e.EventType == "FileSystem").Reverse();
 
@@ -298,8 +290,14 @@ else if (activeTab == "fileops")
     protected override void OnInitialized()
     {
         MonitorService.OnChange += HandleChange;
-        _refreshTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, 500, 500);
-        _ = Connect();
+        _refreshTimer = new Timer(_ => InvokeAsync(RefreshState), null, 1000, 1000);
+        events = MonitorService.GetRecentEvents();
+    }
+
+    private async Task RefreshState()
+    {
+        events = MonitorService.GetRecentEvents();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task Connect()
