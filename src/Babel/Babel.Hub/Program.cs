@@ -40,6 +40,11 @@ builder.Services.AddCors(options =>
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, Babel.Hub.Services.HttpContextAuthenticationStateProvider>();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddAuthorization();
+
 builder.Services.AddSingleton<EventAggregator>();
 builder.Services.AddSingleton<ILdapAuthService, LdapAuthService>();
 builder.Services.Configure<LdapConfig>(builder.Configuration.GetSection("Abdul:Hub:Ldap"));

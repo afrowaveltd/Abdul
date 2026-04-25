@@ -1,0 +1,30 @@
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@implements IDisposable
+
+<button class="topbar-btn" @onclick="ToggleTheme" title="Přepnout motiv">
+    <i class="bi @(_currentTheme == "dark" ? "bi-sun" : "bi-moon-stars")"></i>
+    <span class="d-none d-md-inline">@(_currentTheme == "dark" ? "Světlý" : "Tmavý")</span>
+</button>
+
+@code {
+    private string _currentTheme = "light";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _currentTheme = await JS.InvokeAsync<string>("babelTheme.getCurrent");
+            StateHasChanged();
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        _currentTheme = await JS.InvokeAsync<string>("babelTheme.toggle");
+        // Okamžité překreslení ikony/textu v tlačítku:
+        StateHasChanged();
+    }
+
+    public void Dispose() { }
+}

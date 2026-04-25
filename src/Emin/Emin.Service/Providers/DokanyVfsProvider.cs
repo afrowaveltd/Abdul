@@ -2,6 +2,7 @@ namespace Emin.Service.Providers;
 
 using DokanNet;
 using DokanNet.Logging;
+using DokanNet.Native;
 using Emin.Service.Operations;
 using Microsoft.Extensions.Logging;
 
@@ -10,6 +11,8 @@ public class DokanyVfsProvider : IVfsProvider
     private readonly DokanVfsOperations _operations;
     private readonly ILogger<DokanyVfsProvider> _logger;
     private readonly string _mountPoint;
+    private Dokan? _dokan;
+    private DokanInstance? _instance;
     private Task? _mountTask;
     private CancellationTokenSource? _cts;
 
@@ -21,11 +24,33 @@ public class DokanyVfsProvider : IVfsProvider
         MountPoint = _mountPoint;
     }
 
-    public bool IsMounted => _mountTask is not null && !_mountTask.IsCompleted;
+    public bool IsMounted => _instance?.IsFileSystemRunning() ?? false;
     public string MountPoint { get; }
+
+    private bool TryInitDokan()
+    {
+        if (_dokan is not null) return true;
+        try
+        {
+            _dokan = new Dokan(new NullLogger());
+            return true;
+        }
+        catch (DllNotFoundException ex)
+        {
+            _logger.LogError(ex,
+                "Dokan2 driver DLL not found. Please install Dokan2 from https://github.com/dokan-dev/dokany/releases");
+            return false;
+        }
+    }
 
     public async Task MountAsync(string mountPoint, CancellationToken ct)
     {
+        if (!TryInitDokan())
+        {
+            _logger.LogWarning("Skipping mount — Dokan2 driver is not available.");
+            return;
+        }
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var dokanLogger = new NullLogger();
 
@@ -33,7 +58,24 @@ public class DokanyVfsProvider : IVfsProvider
         {
             try
             {
-                Dokan.Mount(_operations, _mountPoint, DokanOptions.FixedDrive | DokanOptions.CaseSensitive, false, 5, TimeSpan.FromSeconds(20), null, 512, 512, dokanLogger);
+                var options = new DOKAN_OPTIONS
+                {
+                    Version = (ushort)_dokan!.Version,
+                    MountPoint = _mountPoint,
+                    Options = DokanOptions.FixedDrive,
+                };
+
+                _instance = new DokanInstanceBuilder(_dokan)
+                    .ConfigureLogger(() => dokanLogger)
+                    .ConfigureOptions(builderOptions =>
+                    {
+                        builderOptions.Version = options.Version;
+                        builderOptions.MountPoint = options.MountPoint;
+                        builderOptions.Options = options.Options;
+                    })
+                    .Build(_operations);
+
+                _instance.WaitForFileSystemClosed(uint.MaxValue);
             }
             catch (DokanException ex)
             {
@@ -47,19 +89,26 @@ public class DokanyVfsProvider : IVfsProvider
     public async Task UnmountAsync(CancellationToken ct)
     {
         _cts?.Cancel();
-        if (_mountTask is not null)
-        {
-            await Task.WhenAny(_mountTask, Task.Delay(5000, ct));
-        }
 
         try
         {
+            if (_instance is not null)
+            {
+                _instance.Dispose();
+                _instance = null;
+            }
+
             var driveLetter = _mountPoint.Length > 0 ? _mountPoint[0] : 'Z';
-            Dokan.Unmount(driveLetter);
+            _dokan?.Unmount(driveLetter);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Dokany unmount failed for {MountPoint}", _mountPoint);
+        }
+
+        if (_mountTask is not null)
+        {
+            await Task.WhenAny(_mountTask, Task.Delay(5000, ct));
         }
     }
 }

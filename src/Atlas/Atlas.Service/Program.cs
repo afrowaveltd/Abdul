@@ -4,6 +4,7 @@ using Atlas.Service.FileSystem;
 using Atlas.Config;
 using Faruq.Core.Eventing;
 using Faruq.Core.Security;
+using Microsoft.Extensions.Options;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -22,6 +23,11 @@ builder.Services.AddSingleton<PathGuard>(sp =>
     );
 });
 builder.Services.Configure<AtlasConfig>(builder.Configuration.GetSection("Abdul:Atlas"));
+builder.Services.AddSingleton(sp =>
+{
+    var opts = sp.GetRequiredService<IOptions<AtlasConfig>>();
+    return opts.Value;
+});
 builder.Services.AddHostedService<AtlasWorker>();
 
 var host = builder.Build();

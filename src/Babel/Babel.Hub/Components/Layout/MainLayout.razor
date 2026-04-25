@@ -1,16 +1,12 @@
-@using Microsoft.AspNetCore.Components.Routing
+@inherits LayoutComponentBase
 
 <AuthorizeView>
     <Authorized>
         <div class="main">
-            @ChildContent
+            @Body
         </div>
     </Authorized>
     <NotAuthorized>
         <p>Not authorized</p>
     </NotAuthorized>
 </AuthorizeView>
-
-@code {
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-}

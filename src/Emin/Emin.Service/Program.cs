@@ -11,6 +11,9 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.Configure<EminConfig>(
     builder.Configuration.GetSection("Abdul:Emin"));
 
+builder.Services.AddSingleton(sp =>
+    sp.GetRequiredService<IOptions<EminConfig>>().Value);
+
 builder.Services.AddMemoryCache();
 
 builder.Services.AddSingleton<MetadataCache>();

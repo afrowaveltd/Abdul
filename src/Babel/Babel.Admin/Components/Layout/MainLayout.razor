@@ -1,23 +1,63 @@
 ﻿@inherits LayoutComponentBase
+@inject IJSRuntime JS
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<div class="admin-shell @(_collapsed ? "sidebar-collapsed" : "")">
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+    <!-- Sidebar -->
+    <aside class="admin-sidebar @(_collapsed ? "collapsed" : "") @(_mobileOpen ? "mobile-open" : "")">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-icon">B</div>
+            <span class="sidebar-brand-name">Babel Admin</span>
         </div>
+        <NavMenu Collapsed="_collapsed" />
+        <div class="sidebar-footer">
+            <button class="sidebar-nav-link nav-link w-100 text-start" @onclick="ToggleSidebar" title="@(_collapsed ? "Rozbalit" : "Sbalit")">
+                <span class="nav-icon"><i class="bi @(_collapsed ? "bi-arrow-bar-right" : "bi-arrow-bar-left")"></i></span>
+                <span class="nav-label">Sbalit</span>
+            </button>
+        </div>
+    </aside>
 
-        <article class="content px-4">
+    <!-- Main -->
+    <div class="admin-main">
+        <!-- Topbar -->
+        <header class="admin-topbar">
+            <button class="topbar-toggle d-md-none" @onclick="ToggleMobile" title="Menu">
+                <i class="bi bi-list"></i>
+            </button>
+            <span class="topbar-title">
+                <Microsoft.AspNetCore.Components.Sections.SectionOutlet SectionName="page-title" />
+            </span>
+            <div class="topbar-actions">
+                <ThemeToggle />
+            </div>
+        </header>
+
+        <!-- Content -->
+        <main class="admin-content">
             @Body
-        </article>
-    </main>
+        </main>
+    </div>
 </div>
+
+<!-- Mobile overlay -->
+@if (_mobileOpen)
+{
+    <div class="position-fixed top-0 start-0 w-100 h-100"
+         style="background:rgba(0,0,0,.45);z-index:199;"
+         @onclick="ToggleMobile"></div>
+}
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    Nastala neočekávaná chyba.
+    <a href="." class="reload">Obnovit</a>
+    <span class="dismiss" @onclick='() => JS.InvokeVoidAsync("eval", "document.getElementById(\"blazor-error-ui\").style.display=\"none\"")'>&times;</span>
 </div>
+
+@code {
+    private bool _collapsed = false;
+    private bool _mobileOpen = false;
+
+    private void ToggleSidebar() => _collapsed = !_collapsed;
+    private void ToggleMobile() => _mobileOpen = !_mobileOpen;
+}
