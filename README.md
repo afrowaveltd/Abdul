@@ -47,7 +47,7 @@ Abdul is composed of six components, each with its own name and purpose:
 
 ## Tech Stack
 
-- **.NET 9** across all components
+- **.NET 10** across all components
 - **SignalR** for real-time hub communication
 - **Avalonia** for Caduceus cross-platform desktop UI
 - **Spectre.Console** for Dalu TUI
